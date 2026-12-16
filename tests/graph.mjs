@@ -98,3 +98,48 @@ test("inline edits preserve diff offsets across hunks", () => {
     ],
   );
 });
+
+import { clusterLayout } from "../src/graph.ts";
+test("400 files, adjacent hubs and repeated labels retain one membership per file", () => {
+  const ids = Array.from({ length: 400 }, (_, i) => i);
+  const edges = ids.map((i) => [i, i % 50 ? i - (i % 50) : (i + 50) % 400]);
+  const [, links] = graph(400, [...edges, [1, 0, "extra"]], ids);
+  const map = clusterLayout(ids, links);
+  assert.equal(map.points.size, 400);
+  assert.equal(map.blocks.length, 8);
+  assert.equal(map.blocks.flatMap((b) => b.files).length, 400);
+  assert.equal(new Set(map.blocks.flatMap((b) => b.files)).size, 400);
+  assert.equal(map.bridges.length, 8);
+  for (const b of map.blocks) {
+    assert.equal(b.files.length, 50);
+    assert.equal(b.hub % 50, 0);
+    assert.equal(b.degree, 51);
+  }
+});
+test("cluster map covers long paths without imposing the focus budget", () => {
+  const ids = Array.from({ length: 400 }, (_, i) => i);
+  const [, links] = graph(
+    400,
+    ids.slice(1).map((i) => [i - 1, i]),
+    ids,
+  );
+  const layout = clusterLayout(ids, links);
+  assert.equal(layout.owner.size, 400);
+  assert(layout.blocks.some((b) => b.hub > 300));
+  assert.equal(
+    new Set([...layout.points.values()].map((p) => p.x + "," + p.y)).size,
+    400,
+  );
+});
+test("a star has one hub and includes every leaf, irrespective of edge direction", () => {
+  const ids = Array.from({ length: 400 }, (_, i) => i);
+  const [, links] = graph(
+    400,
+    ids.slice(1).map((i) => (i % 2 ? [0, i] : [i, 0])),
+    ids,
+  );
+  const map = clusterLayout(ids, links);
+  assert.equal(map.blocks.length, 1);
+  assert.equal(map.blocks[0].degree, 399);
+  assert.equal(map.blocks[0].files.length, 400);
+});

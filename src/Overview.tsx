@@ -50,6 +50,7 @@ type Props = {
   setHover: (i: number | null) => void;
   choose: (i: number) => void;
   local: (i: number) => void;
+  explore: (members: number[], number: number, initial: number) => void;
   done: number[];
 };
 
@@ -83,18 +84,23 @@ function Diagram({
   }, [group, links]);
   if (!drawing)
     return (
-      <div className="matrix">
-        {group.slice(0, 200).map((i) => (
+      <div
+        className="matrix"
+        style={{
+          gridTemplateColumns:
+            "repeat(" + Math.ceil(Math.sqrt(group.length * 4)) + ",1fr)",
+        }}
+      >
+        {group.map((i) => (
           <button
             key={i}
             title={files[i].path}
             onClick={() => choose(i)}
-            className={files[i].status}
+            className={files[i].status + (active === i ? " lit" : "")}
           >
             <u />
           </button>
         ))}
-        {group.length > 200 ? "…" : ""}
       </div>
     );
   const { graph, edges } = drawing;
@@ -155,8 +161,17 @@ function Island({
   k: number;
   loose: boolean;
 }) {
-  const { files, links, select, hover, choose, setHover, done, local } =
-    useContext(State)!;
+  const {
+    files,
+    links,
+    select,
+    hover,
+    choose,
+    setHover,
+    done,
+    local,
+    explore,
+  } = useContext(State)!;
   const active = hover ?? select;
   const anchor = group.reduce((a, b) =>
     links[b].length > links[a].length ? b : a,
@@ -208,7 +223,11 @@ function Island({
       </div>
       <button
         className="explore"
-        onClick={() => local(group.includes(select) ? select : anchor)}
+        onClick={() => {
+          const initial = group.includes(select) ? select : anchor;
+          if (loose) local(initial);
+          else explore(group, k + 1, initial);
+        }}
       >
         Explore {loose ? "file" : "cluster"} <ArrowUpRight />
       </button>

@@ -1,3 +1,4 @@
+import { ClusterMap, type Cluster } from "./ClusterMap";
 import { priority, hint } from "./priority";
 import { useEffect, useMemo, useState, useRef } from "react";
 import { createRoot } from "react-dom/client";
@@ -145,6 +146,7 @@ function Graph({
   focusOn,
   overview,
   canOverview,
+  returnCluster,
 }: {
   files: FileInfo[];
   links: ReturnType<typeof index>;
@@ -160,6 +162,7 @@ function Graph({
   focusOn: () => void;
   overview: () => void;
   canOverview: boolean;
+  returnCluster?: () => void;
 }) {
   const flow = useReactFlow();
   const [zoom, setZoom] = useState(1);
@@ -347,6 +350,11 @@ function Graph({
         <button className="mode" disabled={!canOverview} onClick={overview}>
           Overview
         </button>
+        {returnCluster && (
+          <button className="mode" onClick={returnCluster}>
+            Cluster
+          </button>
+        )}
         <span className="mode" aria-current="true">
           Focus
         </span>
@@ -652,13 +660,19 @@ function App({ review }: { review: Review }) {
     [search, query] = useState<string | null>(null),
     [help, show] = useState(false),
     [history, push] = useState<number[]>([]);
+  const [cluster, setCluster] = useState<Cluster | null>(null),
+    [mapping, mapCluster] = useState(false);
   const [overview, setOverview] = useState(false);
   const [context, showContext] = useState(false),
     [depth, changeDepth] = useState(4),
     [hover, setHover] = useState<number | null>(null);
+  const current = overview || !mapping ? null : cluster;
+  const scope = current?.members ?? changes;
+  const members = useMemo(() => new Set(scope), [scope]);
   const ids = useMemo(
-    () => neighborhood(files, links, focus, depth, context),
-    [files, links, focus, depth, context],
+    () =>
+      current ? members : neighborhood(files, links, focus, depth, context),
+    [files, links, focus, depth, context, current, members],
   );
   const key = "paths:" + base + head;
   const [done, mark] = useState<number[]>(() => {
@@ -673,6 +687,11 @@ function App({ review }: { review: Review }) {
     jump(l);
     mode(!files[i].stats || l > 0);
     query(null);
+    if (cluster && !cluster.members.includes(i)) {
+      mapCluster(false);
+      setCluster(null);
+      center(i);
+    }
     if (recenter && !ids.has(i)) center(i);
     if (!files[i].stats) setOverview(false);
     setHover(null);
@@ -719,10 +738,11 @@ function App({ review }: { review: Review }) {
       }
       if (e.key === "f") {
         center(sel);
+        mapCluster(false);
         setOverview(false);
       }
       if (e.key === "j" || e.key === "k") {
-        const queue = ranked ? order.map((r) => r.i) : changes;
+        const queue = ranked ? order.map((r) => r.i) : scope;
         const n = queue.length;
         if (n)
           open(
@@ -738,10 +758,10 @@ function App({ review }: { review: Review }) {
   const [ranked, rank] = useState(false);
   const order = useMemo(
     () =>
-      changes
+      scope
         .map((i) => priority(files, links, i))
         .sort((a, b) => b.rank - a.rank || b.reach - a.reach || a.i - b.i),
-    [changes, files, links],
+    [scope, files, links],
   );
   const [allFiles, setAll] = useState(false);
   const [collapsed, fold] = useState(new Map<string, boolean>());
@@ -749,7 +769,7 @@ function App({ review }: { review: Review }) {
     document
       .querySelector("aside .selected")
       ?.scrollIntoView({ block: "nearest" });
-  }, [sel, side, allFiles]);
+  }, [sel, side, allFiles, current, ranked]);
   const root = useMemo(() => {
     type Directory = { dirs: Map<string, Directory>; ids: number[] };
     const empty = (): Directory => ({ dirs: new Map(), ids: [] });
@@ -763,15 +783,15 @@ function App({ review }: { review: Review }) {
       return d;
     }
     for (const [path, m] of Object.entries(review.modules)) {
-      if (allFiles || m.base !== m.head || !m.available)
+      if (allFiles || (!current && (m.base !== m.head || !m.available)))
         directory(path.split("/"));
     }
     files.forEach((file, i) => {
-      if (allFiles || file.stats || ids.has(i))
+      if (allFiles || (!current && file.stats) || ids.has(i))
         directory(file.path.split("/").slice(0, -1)).ids.push(i);
     });
     return tree;
-  }, [files, allFiles, review.modules, ids]);
+  }, [files, allFiles, review.modules, ids, current]);
   function renderTree(dir: typeof root, prefix = ""): React.ReactNode {
     return (
       <>
@@ -956,22 +976,24 @@ function App({ review }: { review: Review }) {
                   setAll(e.target.value === "all");
                 }}
               >
-                <option value="changed">Review files</option>
+                <option value="changed">
+                  {current ? "Cluster files" : "Review files"}
+                </option>
                 <option value="priority">Review first</option>
                 <option value="all">All files</option>
               </select>
               <span className="badge">
                 {ranked
-                  ? changes.length
+                  ? scope.length
                   : allFiles
                     ? files.length
-                    : changes.length +
+                    : scope.length +
                       [...ids].filter((i) => !files[i].stats).length}
               </span>
             </header>
             {ranked ? (
               <div className="ranking">
-                <p>Heuristic order · all changes included</p>
+                <p>Heuristic order · {scope.length} files</p>
                 {order.map(({ i, reasons, rank }) => (
                   <button
                     key={i}
@@ -1001,16 +1023,29 @@ function App({ review }: { review: Review }) {
           </aside>
         )}
         {!wide && (
-          <ReactFlowProvider key={overview ? "all" : "local"}>
+          <ReactFlowProvider
+            key={overview ? "all" : current ? "cluster" : "local"}
+          >
             {overview ? (
               <Overview
                 files={files}
                 links={links}
                 changes={changes}
+                explore={(members, number, initial) => {
+                  open(initial);
+                  setCluster({ members, number });
+                  mapCluster(true);
+                  setOverview(false);
+                  setAll(false);
+                  rank(false);
+                  fold(new Map());
+                }}
                 done={done}
                 choose={(i) => open(i, 0, true)}
                 local={(i) => {
                   open(i);
+                  mapCluster(false);
+                  setCluster(null);
                   center(i);
                   setOverview(false);
                 }}
@@ -1018,8 +1053,32 @@ function App({ review }: { review: Review }) {
                 hover={hover}
                 setHover={setHover}
               />
+            ) : current ? (
+              <ClusterMap
+                cluster={current}
+                files={files}
+                links={links}
+                select={sel}
+                hover={hover}
+                setHover={setHover}
+                choose={(i) => open(i)}
+                focus={(i) => {
+                  open(i);
+                  center(i);
+                  mapCluster(false);
+                }}
+                overview={() => setOverview(true)}
+              />
             ) : (
               <Graph
+                returnCluster={
+                  cluster
+                    ? () => {
+                        mapCluster(true);
+                        setAll(false);
+                      }
+                    : undefined
+                }
                 overview={() => setOverview(true)}
                 canOverview={!!changes.length}
                 {...{
