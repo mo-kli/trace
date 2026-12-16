@@ -1,3 +1,4 @@
+import { Features } from "./Features";
 import { Checkpoint } from "./Checkpoint";
 import { atBase, consumers } from "./architecture";
 import { Groups } from "./Groups";
@@ -1310,6 +1311,8 @@ function App({ review }: { review: Review }) {
   }
   const f = files[sel];
   const [flowJump, repeatJump] = useState(0);
+  const [featureView, updateFeatures] = useState({ query: "", page: 0 });
+  const [features, showFeatures] = useState(false);
   const [tracing, trace] = useState(false);
   const visibleDone = hideTests ? done.filter((i) => !tests.has(i)) : done;
   const priorLinks = useMemo(() => index(atBase(files)), [files]);
@@ -1328,6 +1331,7 @@ function App({ review }: { review: Review }) {
     remember();
     const hiding = !hideTests;
     setHideTests(hiding);
+    updateFeatures({ query: "", page: 0 });
     setHover(null);
     const next = hiding ? filtered : { changes: allChanges, links: allLinks };
     let target = sel;
@@ -1358,8 +1362,10 @@ function App({ review }: { review: Review }) {
   }
   function open(i: number, l = 0, recenter = false) {
     if (window.innerWidth <= 1000) toggle(false);
+    showFeatures(false);
     trace(false);
-    if (sel !== i || l !== line || overview || current || tracing) remember();
+    if (sel !== i || l !== line || overview || current || tracing || features)
+      remember();
     pick(i);
     jump(l);
     mode(!files[i].stats || l > 0);
@@ -1405,11 +1411,13 @@ function App({ review }: { review: Review }) {
   const route =
     Number(hideTests) +
     ":" +
-    (overview
-      ? "all"
-      : current
-        ? "cluster" + current.number
-        : "focus" + [focus, depth, context]);
+    (features
+      ? "features"
+      : overview
+        ? "all"
+        : current
+          ? "cluster" + current.number
+          : "focus" + [focus, depth, context]);
   if (!cameras.current.has(route)) cameras.current.set(route, {});
   const camera = cameras.current.get(route)!;
   function snapshot() {
@@ -1424,6 +1432,8 @@ function App({ review }: { review: Review }) {
       context,
       depth,
       tracing,
+      features,
+      featureView,
       hideTests,
       wide,
       route,
@@ -1457,12 +1467,15 @@ function App({ review }: { review: Review }) {
     showContext(v.context);
     changeDepth(v.depth);
     trace(v.tracing);
+    showFeatures(v.features);
+    updateFeatures(v.featureView);
     setHideTests(v.hideTests);
     expand(v.wide);
     setHover(null);
   }
   useEffect(() => {
     function handle(e: KeyboardEvent) {
+      if (e.target instanceof HTMLInputElement && e.key !== "Escape") return;
       if ((e.metaKey || e.ctrlKey) && e.key === "k") {
         e.preventDefault();
         query("");
@@ -1484,11 +1497,13 @@ function App({ review }: { review: Review }) {
       if (e.key === "n") nextReview();
       if (e.key === "?") show(true);
       if (e.key === "o" && changes.length) {
+        showFeatures(false);
         trace(false);
         setOverview(!overview);
         expand(false);
       }
       if (e.key === "f") {
+        showFeatures(false);
         trace(false);
         center(sel);
         mapCluster(false);
@@ -1740,6 +1755,18 @@ function App({ review }: { review: Review }) {
         <button title="Toggle sidebar" onClick={() => toggle(!side)}>
           <PanelLeft />
         </button>
+        <button
+          aria-pressed={features && !tracing}
+          onClick={() => {
+            remember();
+            showFeatures(tracing || !features);
+            expand(false);
+            trace(false);
+            setHover(null);
+          }}
+        >
+          Features
+        </button>
         <b>{review.title}</b>
         <small>
           <em>
@@ -1870,6 +1897,23 @@ function App({ review }: { review: Review }) {
                       mode(l > 0);
                     }}
                     leave={() => trace(false)}
+                  />
+                ) : features ? (
+                  <Features
+                    {...featureView}
+                    update={(query, page) => updateFeatures({ query, page })}
+                    {...{ files, changes, select: sel, line, hover, setHover }}
+                    leave={() => {
+                      remember();
+                      showFeatures(false);
+                    }}
+                    go={(i, offset) => {
+                      remember();
+                      pick(i);
+                      jump(-offset);
+                      mode(false);
+                      repeatJump((n) => n + 1);
+                    }}
                   />
                 ) : overview ? (
                   <Overview

@@ -20,3 +20,4 @@ Step 9 verified over stdio with the Python MCP client. All three tools responded
 Follow-up opportunities include preserving the internal Flow step, drawing added and removed edges directly on the canvas, richer grouping controls, TypeScript support and testing gh publication in a disposable repository.
 Follow-up complete. MCP propose_groups supports overlapping checks and partial coverage. Browser import verified with two questions on different lines in app.tsx and a diff hunk jump.
 MCP overlap hints implemented in stack_summary, review_overlaps and propose_groups. Run python3 tests/overlaps.py for file, line, dependency and ROS checks.
+Feature graph delivered. Verified a shared typed field and distinct controls in Chromium, exact diff navigation, and paging/search on 401 files. Follow-up opportunities include scoped name resolution and overlaying MCP questions.

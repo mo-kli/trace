@@ -1569,3 +1569,65 @@ aside .folder .grow,
 .inspect p{color:#afc0d8}
 .relation{display:grid;grid-template-columns:20px 1fr 30% 1fr;align-items:center;border-top:var(--border);padding:6px}
 .relation button,.relation code{white-space:normal;overflow-wrap:anywhere;min-width:0;display:block;text-align:left}
+
+.featureNode {
+  position: absolute;
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 3px;
+  text-align: left;
+  width: 222px;
+  height: 96px;
+  padding: 8px 11px;
+  background: #182636;
+  border: 1px solid #41627a;
+  border-left: 3px solid #59e2bf;
+  border-radius: 10px;
+}
+.featureNode.shared {
+  border-left-color: #ffcd70;
+  background: #2c2930;
+}
+.featureNode.active,
+.featureNode:hover {
+  outline: 2px solid #59e2bf;
+  background: #153532;
+}
+.featureNode.linked {
+  border-color: #add8fa;
+}
+.featureNode > * {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.featureNode small,
+.featureNode span,
+.featureNode code {
+  font-size: 11px;
+  color: #b1c6dc;
+}
+.featureNode code {
+  color: #d0dfeb;
+}
+.featureCanvas {
+  padding: 0 0 62px;
+}
+.featureCanvas .legend {
+  top: auto;
+  bottom: 2px;
+  font-size: 11px;
+  white-space: nowrap;
+}
+.graphBar input {
+  width: 125px;
+  background: #0d141e;
+  padding: 5px;
+  border-radius: 5px;
+}
+.heading button[aria-pressed="true"] {
+  color: var(--mint);
+  background: #193433;
+}

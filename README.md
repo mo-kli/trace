@@ -182,3 +182,11 @@ In Groups, load the resulting trace-stack.groups.json. For example, a controller
 The MCP stack_summary response includes the first ten overlap hints. Call review_overlaps with the returned next_offset as offset for more. Without groups the tool looks for links across Git layers and shared ROS topics. Pass a draft groups array in the same format as propose_groups to check questions without saving. The response distinguishes shared explicit head lines, shared files and inferred context. Line 0 means the diff and never matches an exact line. Group numbers start at 1.
 
 Ask the agent to inspect the referenced hunks, combine checks only when the intent is duplicated, and retain shared context for distinct behaviors. propose_groups returns the hints again after saving. Topic names may be remapped and exported dependency evidence is sampled, so absence of hints does not imply independence.
+
+### Explore changes below file level
+
+Select **Features** in the review header. Trace reads the visible changes on demand in a browser worker. Search by symbol or path, page through six starting points at a time, and select any card to highlight its first added line or first removal in Diff. The graph stays open. Use Fit to see the current page.
+
+Changed functions and hunks on the left connect to changed fields and functions on the right. Solid lines indicate a name found in an edited line, including removals. Dashed lines come from the surrounding function body. Gold marks shared targets and the count includes matches on other pages. Unlinked edits remain accessible.
+
+These are lexical hints, not resolved call paths. Trace uses indexed Python and C++ function spans, simple field patterns including ROS messages and config keys, and fallback Git hunks. Repeated names within a scope can be combined and ambiguous destinations are skipped. The Features view is computed independently of MCP proposals and Git stack membership.
