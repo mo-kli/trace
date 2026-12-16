@@ -340,3 +340,27 @@ test("Flow source keeps context, base deletions and head line anchors across hun
     ],
   );
 });
+
+test("isolated edits and disconnected pairs survive feature layout", () => {
+  const ids = Array.from({ length: 1000 }, (_, i) => i);
+  for (const pairs of [
+    [],
+    [
+      [0, 1, "call"],
+      [1, 2, "call"],
+      [3, 4, "call"],
+    ],
+    Array.from({ length: 500 }, (_, i) => [2 * i, 2 * i + 1, "call"]),
+  ]) {
+    const [, links] = graph(ids.length, pairs, []);
+    const layout = clusterLayout(ids, links);
+    assert.ok(Number.isFinite(layout.width + layout.height));
+    assert.equal(layout.points.size, ids.length);
+    assert.equal(layout.owner.size, ids.length);
+    assert.equal(
+      new Set([...layout.points.values()].map((p) => p.x + "," + p.y)).size,
+      ids.length,
+    );
+    assert.equal(connections(new Set(ids), links).length, pairs.length);
+  }
+});

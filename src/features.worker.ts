@@ -21,7 +21,14 @@ self.onmessage = async ({
   }
   try {
     await Promise.all([run(), run()]);
-    self.postMessage({ rows: features(changes.flat()) });
+    const all = changes.flat();
+    const rows = features(all);
+    // Only the resolved links are needed outside the analysis worker.
+    for (const unit of all) {
+      unit.refs = [];
+      unit.edited.clear();
+    }
+    self.postMessage({ rows });
   } catch {
     self.postMessage({ failed: true });
   }

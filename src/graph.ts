@@ -224,6 +224,7 @@ export function clusterLayout(
       )
         continue;
       const ns = neighbors.get(id)!;
+      if (!ns.size) continue;
       let uncovered = 0;
       for (const j of ns) if ((distance.get(j) ?? Infinity) > 1) uncovered++;
       if (
@@ -263,6 +264,33 @@ export function clusterLayout(
         queue.push(j);
       }
     }
+  // Feature maps can contain disconnected components or only isolated edits.
+  // Pack whole unclaimed components into bounded layout slots without adding edges.
+  const unclaimed = ordered.filter((i) => !owner.has(i));
+  const slotsLeft = Math.max(1, budget - hubs.length);
+  const target = Math.ceil(unclaimed.length / slotsLeft);
+  let group = -1,
+    size = 0,
+    added = 0;
+  for (const id of unclaimed) {
+    if (owner.has(id)) continue;
+    if (!added || (size >= target && added < slotsLeft)) {
+      group = id;
+      hubs.push(id);
+      size = 0;
+      added++;
+    }
+    const component = [id];
+    owner.set(id, group);
+    for (const i of component) {
+      for (const j of neighbors.get(i)!) {
+        if (owner.has(j)) continue;
+        owner.set(j, group);
+        component.push(j);
+      }
+    }
+    size += component.length;
+  }
   const cols = Math.ceil(Math.sqrt(hubs.length * 0.72));
   const bridges = new Map<string, { a: number; b: number; count: number }>();
   for (const [i, ns] of neighbors)
@@ -342,7 +370,8 @@ export function clusterLayout(
     if (pending.size === ids.length - 1) {
       // Sibling leaves share the same external parent. Stack their
       // cards in a short column instead of inventing a dependency.
-      const cols = ids.length <= 12 ? 1 : Math.ceil(ids.length / 12),
+      const cols =
+          ids.length <= 12 ? 1 : Math.ceil(ids.length / 12),
         rows = Math.ceil(ids.length / cols);
       node.width = cols * 300;
       node.height = rows * 210;
