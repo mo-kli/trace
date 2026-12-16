@@ -1464,3 +1464,28 @@ aside .folder .grow,
   top: 12px;
   bottom: auto;
 }
+.loc.modified {
+  background: #302c22;
+}
+.loc .sourceMark {
+  width: 30px;
+  padding: 0;
+  line-height: 23px;
+  font: bold 12px/23px monospace;
+  border-radius: 0;
+  color: #ff95a8;
+  box-shadow: inset 3px 0 currentColor;
+  vertical-align: top;
+}
+.loc.add .sourceMark {
+  color: #6be8bb;
+}
+.loc.modified .sourceMark {
+  color: #ffcb72;
+}
+.loc.removedGap .sourceMark {
+  background: #422532;
+}
+.loc .sourceMark:hover {
+  background: #354256;
+}

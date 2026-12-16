@@ -21,7 +21,7 @@ import "@xyflow/react/dist/style.css";
 import { focusStop } from "./focusZoom";
 import { clusters, neighborhood, connections, refCode } from "./graph";
 import { Overview, Delta } from "./Overview";
-import { changedLines, flowChanges, functionEdits } from "./graph";
+import { sourceMarks, changedLines, flowChanges, functionEdits } from "./graph";
 import dagre from "dagre";
 import {
   GitBranch,
@@ -931,11 +931,13 @@ function Code({
   id,
   line,
   source,
+  openDiff,
 }: {
   file: FileInfo;
   id: number;
   line: number;
   source: boolean;
+  openDiff: (offset: number) => void;
 }) {
   const [data, set] = useState<{ source: string; patch: string }>(),
     [scroll, move] = useState(0);
@@ -977,10 +979,25 @@ function Code({
         };
       });
   }, [source, data]);
+  const marks = useMemo(
+    () =>
+      source && data
+        ? sourceMarks(data.patch, file.status === "Deleted", rows.length)
+        : undefined,
+    [data, source, file, rows],
+  );
   useEffect(() => {
-    if (box.current)
-      box.current.scrollTop = Math.max(0, (Math.abs(line) - 3) * 23);
-  }, [line, source, data]);
+    if (!box.current) return;
+    let target = Math.abs(line);
+    if (source && line < 0 && marks) {
+      for (const [n, mark] of marks)
+        if (mark.offset === -line) {
+          target = n;
+          break;
+        }
+    }
+    box.current.scrollTop = Math.max(0, (target - 3) * 23);
+  }, [line, source, data, marks]);
   const hints = useMemo(() => {
     const signals = new Map<number, string>();
     let h = -1,
@@ -1007,43 +1024,69 @@ function Code({
         "Loading…"
       ) : (
         <div style={{ height: rows.length * 23, paddingTop: start * 23 }}>
-          {rows.slice(start, start + 100).map((r, k) => (
-            <div
-              key={start + k}
-              className={
-                "loc " +
-                (line < 0 && -line === start + k ? "jumped " : "") +
-                (r.mark === "+"
-                  ? "add"
-                  : r.mark === "-"
-                    ? "del"
-                    : r.mark === "@"
-                      ? "hunk"
-                      : source && line === r.n
-                        ? "highlight"
-                        : "")
-              }
-            >
-              {hints.get(start + k) && (
-                <b
-                  className="hint"
-                  title="Possible change type inferred from words in this hunk"
-                >
-                  {hints.get(start + k)}
-                </b>
-              )}
-              {!source && <span>{r.old || ""}</span>}
-              <span>{r.n || ""}</span>
-              <strong>{r.mark === "@" ? "" : r.mark}</strong>
-              <code
-                dangerouslySetInnerHTML={{
-                  __html: hl.highlight(r.text, {
-                    language: file.path.endsWith(".py") ? "python" : "cpp",
-                  }).value,
-                }}
-              />
-            </div>
-          ))}
+          {rows.slice(start, start + 100).map((r, k) => {
+            const edit = marks?.get(r.n);
+            return (
+              <div
+                key={start + k}
+                className={
+                  "loc " +
+                  (edit
+                    ? edit.gap
+                      ? "removedGap "
+                      : edit.sign === "~"
+                        ? "modified "
+                        : edit.sign === "+"
+                          ? "add "
+                          : "del "
+                    : "") +
+                  (source && line === r.n && edit ? "jumped " : "") +
+                  (!source && line < 0 && -line === start + k
+                    ? "jumped "
+                    : "") +
+                  (r.mark === "+"
+                    ? "add"
+                    : r.mark === "-"
+                      ? "del"
+                      : r.mark === "@"
+                        ? "hunk"
+                        : source && !edit && line === r.n
+                          ? "highlight"
+                          : "")
+                }
+              >
+                {hints.get(start + k) && (
+                  <b
+                    className="hint"
+                    title="Possible change type inferred from words in this hunk"
+                  >
+                    {hints.get(start + k)}
+                  </b>
+                )}
+                {!source && <span>{r.old || ""}</span>}
+                <span>{r.n || ""}</span>
+                {edit ? (
+                  <button
+                    className="sourceMark"
+                    title={edit.title}
+                    aria-label={edit.title + " L" + r.n}
+                    onClick={() => openDiff(edit.offset)}
+                  >
+                    {edit.sign}
+                  </button>
+                ) : (
+                  <strong>{r.mark === "@" ? "" : r.mark}</strong>
+                )}
+                <code
+                  dangerouslySetInnerHTML={{
+                    __html: hl.highlight(r.text, {
+                      language: file.path.endsWith(".py") ? "python" : "cpp",
+                    }).value,
+                  }}
+                />
+              </div>
+            );
+          })}
         </div>
       )}
     </div>
@@ -1664,7 +1707,17 @@ function App({ review }: { review: Review }) {
               ))}
             </details>
           )}
-          <Code key={sel} file={f} id={sel} source={src} line={line} />
+          <Code
+            openDiff={(offset) => {
+              jump(-offset);
+              mode(false);
+            }}
+            key={sel}
+            file={f}
+            id={sel}
+            source={src}
+            line={line}
+          />
           <footer>
             <header>
               <Network />

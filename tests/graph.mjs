@@ -296,3 +296,28 @@ test("flow overview matches C++ overloads by signature before name", () => {
   assert.equal(entries[0].k, -1);
   assert.equal(entries[1].volume, 0);
 });
+import { sourceMarks } from "../src/graph.ts";
+test("source maps replacements, additions and removal gaps to actual diff rows", () => {
+  const marks = sourceMarks(
+    "@@ -1,4 +1,4 @@\n-a\n+b\n+c\n same\n-old\n end\n@@ -12,2 +12 @@\n last\n-gone",
+    false,
+    12,
+  );
+  assert.deepEqual(
+    [...marks].map(([n, m]) => [n, m.sign, m.offset]),
+    [
+      [1, "~", 1],
+      [2, "+", 3],
+      [4, "−1", 5],
+      [12, "−1", 9],
+    ],
+  );
+  assert.equal(sourceMarks("@@ -1 +0,0 @@\n-x", true, 1).get(1).sign, "−");
+});
+test("separate deletion markers before and after the last surviving line", () => {
+  const marks = sourceMarks("@@ -1,3 +1 @@\n-before\n kept\n-after", false, 2);
+  assert.deepEqual(
+    [...marks.values()].map((m) => m.offset),
+    [1, 3],
+  );
+});

@@ -63,6 +63,8 @@ Multi-file reviews start in Overview. Press **O** or choose **Overview** to see 
 
 Click a file in Overview, a cluster or the sidebar to open its diff and fit its local Focus graph. Hover to read full paths. The meter shows relative edit volume on a logarithmic scale with green additions and red deletions. Exact totals sit alongside it. Double-click a focused card to zoom to symbols, then again for a preview of the first 100 changed lines. Select an edit to jump directly to the patch, including removed lines. Scroll or pinch to zoom continuously.
 
+In **Source**, green + marks added lines, amber ~ marks replacements and red − counts nearby removals. Click a marker to open its diff. Replacements pair lines in patch order.
+
 ### Explore cluster
 
 Choose **Explore cluster** for the entire connected group. The sidebar, J/K navigation and Review first follow that cluster. The PR progress bar remains global. Click an individual file to enter Focus.

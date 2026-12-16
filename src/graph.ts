@@ -607,3 +607,75 @@ export function functionEdits(file: FileInfo, patch: string) {
     ),
   ].sort((a, b) => b.volume - a.volume || a.symbol.line - b.symbol.line);
 }
+
+// Source keeps its own line numbering. Removed-only runs sit on a boundary
+// instead of consuming rows, with offsets relative to the first diff header.
+export function sourceMarks(patch: string, deleted: boolean, last: number) {
+  const marks = new Map<
+    number,
+    { sign: string; offset: number; title: string; gap?: boolean }
+  >();
+  let head = 0,
+    old = 0,
+    index = -1,
+    removed = 0,
+    added = 0,
+    start = 0;
+  function flush() {
+    if (!deleted && removed && !added) {
+      const after = head > last;
+      const line = Math.max(1, Math.min(head, last));
+      const prior = marks.get(line);
+      marks.set(line, {
+        sign: "−" + (removed + (prior?.gap ? Number(prior.sign.slice(1)) : 0)),
+        offset: prior?.gap ? prior.offset : start,
+        title: prior?.gap
+          ? "Lines removed before and after this line · Open diff"
+          : removed +
+            (removed === 1 ? " line removed " : " lines removed ") +
+            (after ? "after" : "before") +
+            " this line · Open diff",
+        gap: true,
+      });
+    }
+    removed = added = 0;
+  }
+  for (const row of patch.split("\n")) {
+    const h = row.match(/^@@ -(\d+)(?:,\d+)? \+(\d+)/);
+    if (h) {
+      flush();
+      old = +h[1];
+      head = +h[2];
+      index++;
+      continue;
+    }
+    if (index < 0) continue;
+    index++;
+    if (row.startsWith("-")) {
+      if (!removed) start = index;
+      if (deleted)
+        marks.set(old, {
+          sign: "−",
+          offset: index,
+          title: "Deleted line · Open diff",
+        });
+      removed++;
+      old++;
+    } else if (row.startsWith("+")) {
+      const changed = added < removed;
+      marks.set(head, {
+        sign: changed ? "~" : "+",
+        offset: changed ? start : index,
+        title: changed ? "Modified line · Open diff" : "Added line · Open diff",
+      });
+      added++;
+      head++;
+    } else if (row.startsWith(" ")) {
+      flush();
+      old++;
+      head++;
+    }
+  }
+  flush();
+  return marks;
+}
