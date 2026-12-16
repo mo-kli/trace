@@ -1,3 +1,4 @@
+import { ComponentView } from "./ComponentView";
 import { useState, useMemo, useRef } from "react";
 import { basename, type FileInfo } from "./model";
 import { compareEdges, type Link } from "./architecture";
@@ -19,9 +20,10 @@ export function Architecture({
   links: Link[][];
   before: Link[][];
   select: number;
-  open: (i: number) => void;
+  open: (i: number, l?: number) => void;
   hidden: Set<number>;
 }) {
+  const [view, changeView] = useState("Map");
   const ref = useRef<HTMLDialogElement>(null);
   const [show, set] = useState(false),
     [filter, search] = useState(""),
@@ -30,7 +32,7 @@ export function Architecture({
     [take, more] = useState(50);
   const rows = useMemo(
     () =>
-      !show
+      !show || view !== "Links"
         ? []
         : mode === "Changes"
           ? compareEdges(before, links)
@@ -39,7 +41,7 @@ export function Architecture({
                 .filter((e) => e.from === i)
                 .map((e) => ({ ...e, delta: "" })),
             ),
-    [show, links, before, mode],
+    [view, show, links, before, mode],
   );
   const groups = useMemo(() => {
     const map = new Map<string, typeof rows>();
@@ -111,75 +113,102 @@ export function Architecture({
       >
         Architecture
       </button>
-      <dialog className="inspect studio" ref={ref} onClose={() => set(false)}>
+      <dialog
+        className="inspect studio archLab"
+        ref={ref}
+        onClose={() => set(false)}
+      >
         <header>
-          Architecture <small>{sections.length} module {sections.length===1?"pair":"pairs"}</small>
+          Architecture{" "}
+          {["Map", "Links"].map((v) => (
+            <button
+              key={v}
+              aria-pressed={view === v}
+              onClick={() => changeView(v)}
+            >
+              {v}
+            </button>
+          ))}{" "}
           <div className="grow" />
           <button onClick={() => ref.current?.close()}>Close</button>
         </header>
-        <div className="bar">
-          {["Before", "Changes", "After"].map((m) => (
-            <button
-              key={m}
-              aria-pressed={mode === m}
-              onClick={() => switchTo(m)}
-            >
-              {m}
-            </button>
-          ))}
-          <select
-            aria-label="Connection scope"
-            value={scope}
-            onChange={(e) => limit(e.target.value)}
-          >
-            <option value="Touched">Changed files</option>
-            <option value="Selected">Selected file</option>
-            <option value="All">Entire repository</option>
-          </select>
-          <input
-            placeholder="File, topic or call"
-            value={filter}
-            onChange={(e) => search(e.target.value)}
+        {view === "Links" ? (
+          <>
+            <div className="bar">
+              {["Before", "Changes", "After"].map((m) => (
+                <button
+                  key={m}
+                  aria-pressed={mode === m}
+                  onClick={() => switchTo(m)}
+                >
+                  {m}
+                </button>
+              ))}
+              <select
+                aria-label="Connection scope"
+                value={scope}
+                onChange={(e) => limit(e.target.value)}
+              >
+                <option value="Touched">Changed files</option>
+                <option value="Selected">Selected file</option>
+                <option value="All">Entire repository</option>
+              </select>
+              <input
+                placeholder="File, topic or call"
+                value={filter}
+                onChange={(e) => search(e.target.value)}
+              />
+            </div>
+            <Explorer
+              sections={sections}
+              detail={(key) => {
+                const list = groups.get(key)!;
+                return (
+                  <>
+                    {list
+                      .slice(0, take)
+                      .map(({ from, to, label, delta }, i) => (
+                        <div className="edgeRow" key={i}>
+                          {endpoint(from)}
+                          <code
+                            title={label}
+                            style={{
+                              color:
+                                delta === "+"
+                                  ? "var(--mint)"
+                                  : delta
+                                    ? "#fb8d96"
+                                    : undefined,
+                            }}
+                          >
+                            {delta} {label} →
+                          </code>
+                          {endpoint(to)}
+                        </div>
+                      ))}
+                    {list.length > take && (
+                      <button onClick={() => more(take + 50)}>
+                        Show more · {list.length - take}
+                      </button>
+                    )}
+                  </>
+                );
+              }}
+            />
+            <small>
+              Inferred from imports, includes, related files and ROS endpoints.
+              Select either file to inspect it.
+            </small>
+          </>
+        ) : show ? (
+          <ComponentView
+            {...{ files, before, links, select, hidden }}
+            open={(i, l) => {
+              ref.current?.close();
+              open(i, l);
+            }}
           />
-        </div>
-        <Explorer
-          sections={sections}
-          detail={(key) => {
-            const list = groups.get(key)!;
-            return (
-              <>
-                {list.slice(0, take).map(({ from, to, label, delta }, i) => (
-                  <div className="edgeRow" key={i}>
-                    {endpoint(from)}
-                    <code
-                      title={label}
-                      style={{
-                        color:
-                          delta === "+"
-                            ? "var(--mint)"
-                            : delta
-                              ? "#fb8d96"
-                              : undefined,
-                      }}
-                    >
-                      {delta} {label} →
-                    </code>
-                    {endpoint(to)}
-                  </div>
-                ))}
-                {list.length > take && (
-                  <button onClick={() => more(take + 50)}>
-                    Show more · {list.length - take}
-                  </button>
-                )}
-              </>
-            );
-          }}
-        />
-        <small>
-          Inferred from imports, includes, related files and ROS endpoints.
-          Select either file to inspect it.
-        </small>
+        ) : null}
       </dialog>
     </>
   );

@@ -1,0 +1,137 @@
+dialog.studio.archLab {
+  width: min(1400px, 96vw);
+  height: 92vh;
+}
+.archLab .bar input {
+  max-width: 260px;
+}
+.archLab .bar {
+  max-height: 20vh;
+  overflow: auto;
+}
+.atlasGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(285px, 28vw, 380px);
+  flex: 1;
+  min-height: 0;
+}
+.componentMap {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  background: #0d141e;
+}
+.componentMap .react-flow__node-default {
+  width: 218px !important;
+}
+.componentCard {
+  height: 114px;
+  padding: 10px 12px;
+  border: 1px solid #435770;
+  border-radius: 10px;
+  background: #192739;
+  color: #eef6ff;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  cursor: pointer;
+}
+.componentCard:hover,
+.chosenArea {
+  border-color: var(--mint);
+  box-shadow: 0 0 0 3px #58deba23;
+}
+.componentCard > div,
+.componentKey,
+.pairLink,
+.exploreArea {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #acc3de;
+  font-size: 12px;
+}
+.componentCard span {
+  margin-left: auto;
+}
+.componentCard strong {
+  font-size: 16px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  direction: rtl;
+}
+.componentKey {
+  position: absolute;
+  bottom: 14px;
+  right: 14px;
+  background: #131e2d;
+  padding: 8px 14px;
+  border-radius: 6px;
+  gap: 14px;
+  pointer-events: none;
+}
+.atlasGrid em,
+.atlasGrid i {
+  font-style: normal;
+  color: var(--mint);
+}
+.atlasGrid i {
+  color: #ff909c;
+}
+.inspectArea {
+  overflow: auto;
+  background: #151f2c;
+  border-left: var(--border);
+  padding: 18px;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+.inspectArea h3 {
+  margin: 4px 0 14px;
+  font-size: 18px;
+}
+.inspectArea h4 {
+  margin: 20px 0 8px;
+  color: #afc3df;
+}
+.inspectArea button {
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.inspectArea .exploreArea {
+  background: #1b403e;
+  color: var(--mint);
+  font-size: 14px;
+}
+.pairLink {
+  width: 100%;
+  justify-content: space-between;
+  font-size: 13px;
+}
+.pairLink b {
+  white-space: nowrap;
+}
+.apiEntry {
+  border-top: var(--border);
+  padding: 8px 0;
+  display: grid;
+  gap: 4px;
+}
+.apiEntry svg {
+  margin-right: 6px;
+  vertical-align: middle;
+}
+.apiEntry small,
+.apiEntry code {
+  padding: 0 7px;
+}
+.signatureDiff {
+  font: 12px/1.6 monospace;
+  background: #0e1722;
+}
+.signatureDiff > * {
+  display: block;
+}
