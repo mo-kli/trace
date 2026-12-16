@@ -1,3 +1,4 @@
+import { impact } from "./impact";
 import { ClusterMap, type Cluster } from "./ClusterMap";
 import { priority, hint } from "./priority";
 import { useEffect, useMemo, useState, useRef } from "react";
@@ -80,6 +81,175 @@ function RoutedEdge({ data, markerEnd, style, label }: EdgeProps) {
   );
 }
 const edgeTypes = { routed: RoutedEdge };
+type Chart = {
+  steps: { kind: string; text: string; line: number; end: number }[];
+  edges: [number, number, string][];
+  entry: number;
+  patch: string;
+  error?: string;
+};
+function FunctionFlow({
+  file,
+  id,
+  line,
+  go,
+  leave,
+}: {
+  file: FileInfo;
+  id: number;
+  line: number;
+  go: (line: number) => void;
+  leave: () => void;
+}) {
+  const functions = file.symbols.filter((s) => s.kind === "Function");
+  const [k, pick] = useState(
+    Math.max(
+      0,
+      functions.reduce((idx, s, j) => (s.line <= line ? j : idx), 0),
+    ),
+  );
+  const [data, set] = useState<Chart | null>();
+  const flow = useReactFlow();
+  useEffect(() => {
+    const abort = new AbortController();
+    set(undefined);
+    fetch("/flow/" + id + "/" + k, { signal: abort.signal })
+      .then((r) => r.json())
+      .then(set)
+      .catch(() => {
+        if (!abort.signal.aborted) set(null);
+      });
+    return () => abort.abort();
+  }, [id, k]);
+  const graph = useMemo(() => {
+    if (!data?.steps) return null;
+    const edits = changedLines(data.patch).filter(
+      (r) => r.sign === (file.status === "Deleted" ? "-" : "+"),
+    );
+    const reachable = new Set([data.entry]);
+    for (const n of reachable)
+      for (const [a, b] of data.edges) if (a === n) reachable.add(b);
+    const g = new dagre.graphlib.Graph({ multigraph: true }).setGraph({
+      ranksep: 30,
+      nodesep: 35,
+      edgesep: 25,
+    });
+    for (const i of reachable) g.setNode(String(i), { width: 226, height: 58 });
+    const routes = data.edges.filter(([a]) => reachable.has(a));
+    routes.forEach(([a, b, label], j) =>
+      g.setEdge(
+        String(a),
+        String(b),
+        { width: label.length * 9, height: label ? 18 : 0, labelpos: "c" },
+        String(j),
+      ),
+    );
+    dagre.layout(g);
+    const edges = routes.map(([a, b, label], j) => {
+      const route = g.edge(String(a), String(b), String(j));
+      const color =
+        label === "yes" ? "#65dcb0" : label === "no" ? "#efa56d" : "#8197b3";
+      return {
+        source: String(a),
+        target: String(b),
+        id: String(j),
+        type: "routed",
+        label: label || undefined,
+        data: { points: route.points, x: route.x, y: route.y },
+        markerEnd: { type: MarkerType.ArrowClosed, color },
+        style: { stroke: color, strokeWidth: 1.6 },
+      };
+    });
+    const nodes = [...reachable].map((i) => {
+      const n = data.steps[i],
+        pos = g.node(String(i));
+      const changed = edits.some((r) => r.line >= n.line && r.line <= n.end);
+      const text = n.kind === "Entry" ? functions[k].signature : n.text;
+      return {
+        id: String(i),
+        position: { x: pos.x - 113, y: pos.y - 29 },
+        data: {
+          label: (
+            <div
+              className={"step " + n.kind + (changed ? " touched" : "")}
+              title={text}
+            >
+              <div>
+                {n.kind} {n.line ? " · L" + n.line : ""}{" "}
+                {changed ? " · edited" : ""}
+              </div>
+              <code>{text}</code>
+            </div>
+          ),
+        },
+      };
+    });
+    return { edges, nodes };
+  }, [data, file, k]);
+  return (
+    <section>
+      <header className="graphBar">
+        <button className="mode" onClick={leave}>
+          <ArrowLeft />
+          Graph
+        </button>
+        <select
+          aria-label="Function"
+          style={{ maxWidth: "65%" }}
+          value={k}
+          onChange={(e) => pick(+e.target.value)}
+        >
+          {functions.map((s, i) => (
+            <option key={i} value={i}>
+              {s.name} · L{s.line}
+            </option>
+          ))}
+        </select>
+      </header>
+      <div className="canvas">
+        {graph ? (
+          <ReactFlow
+            key={k}
+            {...graph}
+            edgeTypes={edgeTypes}
+            fitView
+            fitViewOptions={{ maxZoom: 1.15 }}
+            nodesDraggable={false}
+            nodesConnectable={false}
+            minZoom={0.05}
+            onNodeClick={(_, n) => {
+              const l = data!.steps[+n.id].line;
+              if (l) go(l);
+            }}
+          />
+        ) : (
+          <p>
+            {data === undefined
+              ? "Tracing function…"
+              : data?.error || "Flow unavailable"}
+          </p>
+        )}
+        <div className="legend">
+          Approximate flow · Select a step to inspect source
+        </div>
+        <div className="tools">
+          <button title="Zoom out" onClick={() => flow.zoomOut()}>
+            <Minus />
+          </button>
+          <button title="Zoom in" onClick={() => flow.zoomIn()}>
+            <Plus />
+          </button>
+          <button
+            title="Fit flow"
+            onClick={() => flow.fitView({ maxZoom: 1.15 })}
+          >
+            <Maximize />
+          </button>
+        </div>
+      </div>
+    </section>
+  );
+}
 function Preview({
   id,
   open,
@@ -352,7 +522,7 @@ function Graph({
         </button>
         {returnCluster && (
           <button className="mode" onClick={returnCluster}>
-            Cluster
+            Cluster · {ids.size} shown
           </button>
         )}
         <span className="mode" aria-current="true">
@@ -420,7 +590,11 @@ function Graph({
           nodesConnectable={false}
           nodesDraggable={false}
           zoomOnDoubleClick={false}
-          onMove={(_, v) => setZoom(v.zoom)}
+          onMove={(event, v) => {
+            setZoom(v.zoom);
+            if (event && returnCluster && v.zoom < 0.44 && v.zoom < zoom)
+              returnCluster();
+          }}
           onNodeClick={(_, n) => {
             lastClick.current = { id: n.id, time: performance.now() };
             open(+n.id);
@@ -667,7 +841,8 @@ function App({ review }: { review: Review }) {
     [depth, changeDepth] = useState(4),
     [hover, setHover] = useState<number | null>(null);
   const current = overview || !mapping ? null : cluster;
-  const scope = current?.members ?? changes;
+  const scoped = overview ? null : cluster;
+  const scope = scoped?.members ?? changes;
   const members = useMemo(() => new Set(scope), [scope]);
   const ids = useMemo(
     () =>
@@ -680,8 +855,11 @@ function App({ review }: { review: Review }) {
     return changes.filter((i) => paths.has(files[i].path));
   });
   const f = files[sel];
+  const [tracing, trace] = useState(false);
+  const risks = useMemo(() => impact(files, sel), [files, sel]);
   function open(i: number, l = 0, recenter = false) {
     if (window.innerWidth <= 1000) toggle(false);
+    trace(false);
     if (sel !== i) push((h) => [...h, sel]);
     pick(i);
     jump(l);
@@ -733,10 +911,12 @@ function App({ review }: { review: Review }) {
       if (e.key === "r") reviewed();
       if (e.key === "?") show(true);
       if (e.key === "o" && changes.length) {
+        trace(false);
         setOverview(!overview);
         expand(false);
       }
       if (e.key === "f") {
+        trace(false);
         center(sel);
         mapCluster(false);
         setOverview(false);
@@ -783,15 +963,15 @@ function App({ review }: { review: Review }) {
       return d;
     }
     for (const [path, m] of Object.entries(review.modules)) {
-      if (allFiles || (!current && (m.base !== m.head || !m.available)))
+      if (allFiles || (!scoped && (m.base !== m.head || !m.available)))
         directory(path.split("/"));
     }
     files.forEach((file, i) => {
-      if (allFiles || (!current && file.stats) || ids.has(i))
+      if (allFiles || (file.stats && members.has(i)) || ids.has(i))
         directory(file.path.split("/").slice(0, -1)).ids.push(i);
     });
     return tree;
-  }, [files, allFiles, review.modules, ids, current]);
+  }, [files, allFiles, review.modules, ids, scoped, members]);
   function renderTree(dir: typeof root, prefix = ""): React.ReactNode {
     return (
       <>
@@ -977,7 +1157,7 @@ function App({ review }: { review: Review }) {
                 }}
               >
                 <option value="changed">
-                  {current ? "Cluster files" : "Review files"}
+                  {scoped ? "Cluster files" : "Review files"}
                 </option>
                 <option value="priority">Review first</option>
                 <option value="all">All files</option>
@@ -1024,9 +1204,28 @@ function App({ review }: { review: Review }) {
         )}
         {!wide && (
           <ReactFlowProvider
-            key={overview ? "all" : current ? "cluster" : "local"}
+            key={
+              tracing
+                ? "flow"
+                : overview
+                  ? "all"
+                  : current
+                    ? "cluster"
+                    : "local"
+            }
           >
-            {overview ? (
+            {tracing ? (
+              <FunctionFlow
+                id={sel}
+                file={f}
+                line={line}
+                go={(l) => {
+                  jump(l);
+                  mode(true);
+                }}
+                leave={() => trace(false)}
+              />
+            ) : overview ? (
               <Overview
                 files={files}
                 links={links}
@@ -1138,6 +1337,17 @@ function App({ review }: { review: Review }) {
             <button className={src ? "chosen" : ""} onClick={() => mode(true)}>
               Source
             </button>
+            {f.symbols.some((s) => s.kind === "Function") && (
+              <button
+                className={tracing ? "chosen" : ""}
+                onClick={() => {
+                  trace(!tracing);
+                  expand(false);
+                }}
+              >
+                Flow
+              </button>
+            )}
             <div className="grow" />
             {f.stats && (
               <button
@@ -1151,6 +1361,21 @@ function App({ review }: { review: Review }) {
           </div>
           {!src && (
             <Interfaces key={"api" + sel} file={f} go={(l) => open(sel, l)} />
+          )}
+          {!!risks.length && (
+            <details className="risks" open>
+              <summary>Possible incompatible uses ({risks.length})</summary>
+              {risks.map((r, j) => (
+                <button
+                  key={j}
+                  onClick={() => open(r.file, r.line, true)}
+                  title={files[r.file].path}
+                >
+                  <code>{r.field}</code> · {r.reason} ·{" "}
+                  {basename(files[r.file])} L{r.line} · {files[r.file].status}
+                </button>
+              ))}
+            </details>
           )}
           <Code key={sel} file={f} id={sel} source={src} line={line} />
           <footer>

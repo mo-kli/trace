@@ -1026,3 +1026,42 @@ aside .file {
 .hub .field {
   flex-shrink: 0;
 }
+.step {
+  border: 1px solid #53677d;
+  background: #172536;
+  height: 58px;
+  border-radius: 10px;
+  text-align: left;
+  padding: 8px 11px;
+  color: #a8c8ed;
+}
+.step code {
+  display: block;
+  color: white;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: pre;
+  margin-top: 5px;
+}
+.step.Branch,
+.step.Loop {
+  border-color: #bfa5ff;
+  color: #d4beff;
+  background: #2d2643;
+}
+.step.touched {
+  box-shadow: inset 4px 0 #62dcb7;
+  color: #62dcb7;
+}
+.risks {
+  background: #332919;
+  margin: 0;
+  padding: 4px 12px;
+  max-height: 20%;
+  overflow: auto;
+}
+.risks summary,
+.risks button {
+  color: #ffd593;
+  font-size: 12px;
+}

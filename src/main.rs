@@ -18,6 +18,7 @@ fn git(a: &[&str]) -> String {
     assert!(r.status.success(), "{}", String::from_utf8_lossy(&r.stderr));
     String::from_utf8_lossy(&r.stdout).into_owned()
 }
+mod flow;
 mod repository;
 mod signals;
 fn topic_pattern() -> Regex {
@@ -33,12 +34,25 @@ fn walk(
     ros: &Regex,
     topics: &mut Vec<Value>,
     imports: &mut Vec<String>,
+    accesses: &mut Vec<Value>,
 ) {
     if depth > 256 {
         return;
     }
     let raw = || &s[n.byte_range()];
     match n.kind() {
+        "field_expression" | "attribute" => {
+            if let Some(field) = n
+                .child_by_field_name("field")
+                .or_else(|| n.child_by_field_name("attribute"))
+            {
+                accesses.push(json!([
+                    &s[field.byte_range()],
+                    field.start_position().row + 1
+                ]))
+            }
+        }
+
         "preproc_include" => {
             if let Some(path) = n.child_by_field_name("path") {
                 if matches!(path.kind(), "string_literal" | "system_lib_string") {
@@ -123,6 +137,7 @@ fn walk(
             ros,
             topics,
             imports,
+            accesses,
         )
     }
 }
@@ -136,6 +151,7 @@ fn analyze_blob(path: &str, s: &str, ros: &Regex, compare: bool) -> Value {
     let mut calls = vec![];
     let mut topics = vec![];
     let mut imports = vec![];
+    let mut accesses = vec![];
     if path.ends_with(".msg") {
         for (i, l) in s.lines().enumerate() {
             let mut parts = l.split('#').next().unwrap().split_whitespace();
@@ -166,10 +182,11 @@ fn analyze_blob(path: &str, s: &str, ros: &Regex, compare: bool) -> Value {
                 ros,
                 &mut topics,
                 &mut imports,
+                &mut accesses,
             )
         }
     }
-    json!({"symbols":symbols,"calls":calls,"topics":topics,"imports":imports,"digest":digest})
+    json!({"symbols":symbols,"calls":calls,"topics":topics,"accesses":if topics.is_empty(){vec![]}else{accesses},"imports":imports,"digest":digest})
 }
 fn main() {
     let args: Vec<_> = env::args().skip(1).filter(|a| a != "review").collect();
@@ -219,6 +236,31 @@ fn main() {
             ),
             "/style.css" => ("text/css", include_str!("../dist/style.css").to_string()),
             "/review" => ("application/json", info.clone()),
+            url if url.starts_with("/flow/") => {
+                let Some((i, k)) = url[6..]
+                    .split_once('/')
+                    .and_then(|(i, k)| Some((i.parse::<usize>().ok()?, k.parse::<usize>().ok()?)))
+                    .filter(|(i, _)| *i < index.files.len())
+                else {
+                    let _ = req.respond(Response::empty(404));
+                    continue;
+                };
+                let data = index.content(i);
+                let code = data["source"].as_str().unwrap_or("");
+                let mut value = if code.len() <= 2_000_000 {
+                    flow::diagram(
+                        code,
+                        index.files[i]["path"].as_str().unwrap().ends_with(".py"),
+                        k,
+                    )
+                } else {
+                    Value::Null
+                };
+                if value.is_object() {
+                    value["patch"] = data["patch"].clone()
+                }
+                ("application/json", value.to_string())
+            }
             url => {
                 let Some(i) = url
                     .strip_prefix("/file/")

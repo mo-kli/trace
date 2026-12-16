@@ -68,12 +68,20 @@ Select a file to inspect its diff. Use its arrow to open the focused neighborhoo
 Choose **Explore cluster** for the entire connected group. The sidebar, J/K navigation and Review first follow that cluster. The PR progress bar remains global. The arrow beside an individual file opens its local Focus view instead.
 
 - **Hubs** opens by default above 12 files. Each card counts every file assigned to that neighborhood, including the hub itself. Each square represents one file, with blue for modified, green for added and red for deleted. Direct links count distinct neighbors of the hub within the cluster, including links across neighborhood boundaries. A thicker line between cards represents more distinct file pairs crossing that boundary.
-- Click a hub or zoom in to see individual files. **Files** fits all members on one canvas, with reference numbers at low zoom. Click a file in the sidebar to locate it. Use **Locate file** to zoom to the current selection. Large fan-outs highlight neighbors instead of drawing a dense set of arrows.
+- Click a hub or zoom into it to enter Focus directly. Zoom out below 44% in Focus to return to the cluster. **Files** fits all members on one canvas in rings around their hubs, ordered by breadth-first traversal. Click a file in the sidebar to locate it. Use **Locate file** to zoom to the current selection. Large fan-outs highlight neighbors instead of drawing a dense set of arrows.
 - **Focus** opens a 12-file neighborhood around the selection. Return with **Cluster**. **Overview** returns to the whole PR.
 
-Trace combines normalized PageRank (60%, damping 0.85) and distinct neighbor count (40%) on the undirected graph of changed files. It selects up to nine hubs, rewarding distance and additional coverage. Each file belongs to its nearest hub by hop count. Earlier seeds win ties. This is a navigation aid based on inferred links. It does not assess behavioral importance or guarantee architectural boundaries.
+Trace combines normalized weighted PageRank (60%, damping 0.85) and weighted degree (40%) on the undirected change graph. Structural links such as imports get weight 0.12 versus 1 for calls and topics. The strongest link per pair wins. Behavioral evidence scales the result. Changed decisions and ROS nodes are favored over pure enum modules, import-only targets and cosmetic edits. It selects up to nine hubs, rewarding distance and additional coverage. Each file belongs to its nearest hub by hop count. Earlier seeds win ties. This is a navigation aid based on inferred links. A low hub score does not imply a safe change. Review first keeps its own ordering.
 
 [Example with 400 changed files across eight neighborhoods](docs/cluster.png)
+
+## Function flow and ROS impact
+
+Choose **Flow** beside Source on a C++ or Python file, then choose a function. Branches, early returns, simple loops and jumps are derived on demand from the syntax tree. Click a step to open its source. Edited marks correspond to added lines in the head patch (removed lines for a deleted file). [Example flowchart](docs/flow.png)
+
+This is an approximate statement-level view. Complex constructs such as switch, exception handlers and nested callbacks may be shown as single steps. It does not model every execution path, exception or loop update. Functions over 200 steps are excluded.
+
+For a removed or retyped ROS message field, Trace looks for member accesses in indexed files publishing or subscribing to the matching message name. **Possible incompatible uses** opens each candidate at its source line. These are name matches, without receiver type verification. Ambiguous message names are skipped. The demo contains an example in monitor.py.
 
 ## Review first
 
@@ -104,7 +112,7 @@ The default graph starts from one changed file. It searches up to four hops in e
 
 Rust and Tree-sitter index Python, C++ and common header files. React, TypeScript, React Flow and Dagre handle graph navigation. A windowed source viewer highlights visible lines. Focus shows a bounded neighborhood of up to 12 files. The cluster map includes all members. Use search and Connections to reach others. Source and patches load on selection or close zoom. Initial indexing is synchronous and repeated on startup. Files above 2 MB skip syntax analysis. Very large individual files still load into memory.
 
-Nodes represent files, labeled with the first class where available. Edges are inferred in the head revision by unique short names and literal ROS 2 publisher/subscription topics. A message node groups uses of a matching type across topics. Check topic labels before assuming a runtime path. Dynamic topics, aliases, overloaded functions, remappings and similarly named symbols can produce missing or incorrect links. Signature comparisons match by name within a file. Message field comparisons track names and types. Use the patch for order, constants, defaults and other details. Trace does not yet verify field accesses, resolve full types or perform runtime analysis.
+Nodes represent files, labeled with the first class where available. Edges are inferred in the head revision by unique short names and literal ROS 2 publisher/subscription topics. A message node groups uses of a matching type across topics. Check topic labels before assuming a runtime path. Dynamic topics, aliases, overloaded functions, remappings and similarly named symbols can produce missing or incorrect links. Signature comparisons match by name within a file. Message field comparisons track names and types. Use the patch for order, constants, defaults and other details. Trace does not yet verify receiver types, resolve full types or perform runtime analysis.
 
 After frontend edits rerun npm run build followed by cargo build. The parser tests run with cargo test after the frontend build.
 

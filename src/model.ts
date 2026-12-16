@@ -12,6 +12,7 @@ export type FileInfo = {
   symbols: Sym[];
   before: Sym[];
   imports?: string[];
+  accesses?: [string, number][];
   signals?: string[];
   calls: [string, number | null, number][];
   topics: [string, string, string, number][];

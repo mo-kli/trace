@@ -143,3 +143,38 @@ test("a star has one hub and includes every leaf, irrespective of edge direction
   assert.equal(map.blocks[0].degree, 399);
   assert.equal(map.blocks[0].files.length, 400);
 });
+test("an imported enum remains reachable without eclipsing a changed decision", () => {
+  const ids = Array.from({ length: 80 }, (_, i) => i);
+  const [files, links] = graph(
+    80,
+    [
+      ...ids.slice(1).map((i) => [i, 0, "imports"]),
+      [1, 2, "plan()"],
+      [1, 3, "check()"],
+    ],
+    ids,
+  );
+  files.forEach((f, i) =>
+    Object.assign(f, {
+      path: i ? "component" + i + ".py" : "enums.py",
+      symbols: i
+        ? [{ kind: "Function" }]
+        : [{ kind: "Class", signature: "class Mode(IntEnum):" }],
+      topics: [],
+      calls: [],
+      signals:
+        i === 1
+          ? ["Decision logic"]
+          : i === 0
+            ? ["State, calls or outputs"]
+            : [],
+    }),
+  );
+  const layout = clusterLayout(ids, links, files);
+  assert.equal(layout.ordered[0], 1);
+  assert.equal(
+    layout.blocks.some((b) => b.hub === 0),
+    false,
+  );
+  assert.equal(layout.owner.size, 80);
+});

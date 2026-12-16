@@ -1,5 +1,7 @@
 import type { FileInfo, index } from "./model";
 type Links = ReturnType<typeof index>;
+const structural =
+  /^(imports|includes|test import|header|header name|test name|type stub)$/;
 
 // Walk in either direction to find related changes (including shared callers).
 // Keep one shortest path per change. Never truncate a path halfway.
@@ -16,16 +18,21 @@ export function neighborhood(
   const limit = 12;
   for (let d = 0; d < depth && frontier.length && ids.size < limit; d++) {
     const next: number[] = [];
+    const strong = new Set<number>();
     for (const i of frontier) {
       for (const e of links[i]) {
         const j = e.from === i ? e.to : e.from;
+        if (!structural.test(e.label)) strong.add(j);
         if (parents.has(j)) continue;
         parents.set(j, i);
         next.push(j);
       }
     }
     next.sort(
-      (a, b) => Number(!!files[b].stats) - Number(!!files[a].stats) || a - b,
+      (a, b) =>
+        Number(!!files[b].stats) - Number(!!files[a].stats) ||
+        Number(strong.has(b)) - Number(strong.has(a)) ||
+        a - b,
     );
     for (const j of next) {
       if (!context && !files[j].stats) continue;
@@ -107,7 +114,41 @@ export function changedLines(patch: string) {
 
 // Treat a dependency as a single undirected tie for navigation. Keep the
 // original directed graph for inspecting callers and downstream consumers.
-export function clusterLayout(members: number[], links: Links) {
+// Use code evidence instead of filename conventions. A shared import-only
+// target remains navigable, but should rarely represent executable behavior.
+export function behavior(f: FileInfo, edges: Links[number]) {
+  if (f.signals?.includes("Same syntax tree")) return 0.08;
+  if (f.signals?.includes("Decision logic")) return 1;
+  if (f.topics.length) return 0.95;
+  if (f.path.endsWith(".msg")) return 0.65;
+  const functions = f.symbols.some((s) => s.kind === "Function");
+  // Enum members are assignments too. A changed value may affect compatibility,
+  // but it is a poor execution anchor unless the module also contains behavior.
+  if (
+    !functions &&
+    f.symbols.some(
+      (s) =>
+        s.kind === "Class" &&
+        /\b(Enum|IntEnum|StrEnum|Flag|IntFlag)\b/.test(s.signature),
+    )
+  )
+    return 0.035;
+  if (
+    !functions &&
+    edges.length &&
+    edges.every((e) => structural.test(e.label))
+  )
+    return 0.04;
+  if (f.signals?.includes("State, calls or outputs")) return 0.9;
+  if (functions) return 0.72;
+  if (f.calls.length) return 0.52;
+  return 0.25;
+}
+export function clusterLayout(
+  members: number[],
+  links: Links,
+  files?: FileInfo[],
+) {
   const ids = new Set(members);
   const neighbors = new Map(
     members.map((i) => [
@@ -119,16 +160,34 @@ export function clusterLayout(members: number[], links: Links) {
       ),
     ]),
   );
+  const weights = new Map<number, Map<number, number>>();
+  const strength = new Map<number, number>();
+  for (const i of members) {
+    const w = new Map<number, number>();
+    for (const e of links[i]) {
+      const j = e.from === i ? e.to : e.from;
+      if (!ids.has(j)) continue;
+      const value = structural.test(e.label) ? 0.12 : 1;
+      w.set(j, Math.max(w.get(j) ?? 0, value));
+    }
+    weights.set(i, w);
+    strength.set(
+      i,
+      [...w.values()].reduce((a, b) => a + b, 0),
+    );
+  }
   let rank = new Map<number, number>(members.map((i) => [i, 1]));
   let maxDegree = 1;
-  for (const ns of neighbors.values()) maxDegree = Math.max(maxDegree, ns.size);
+  for (const degree of strength.values())
+    maxDegree = Math.max(maxDegree, degree);
   // PageRank scaled to mean 1. Clusters are connected, with no dangling nodes.
   for (let round = 0; round < 32; round++) {
     const next = new Map<number, number>();
     let diff = 0;
     for (const [i, ns] of neighbors) {
       let r = 0.15;
-      for (const j of ns) r += (0.85 * rank.get(j)!) / neighbors.get(j)!.size;
+      for (const j of ns)
+        r += (0.85 * rank.get(j)! * weights.get(i)!.get(j)!) / strength.get(j)!;
       diff += Math.abs(rank.get(i)! - r);
       next.set(i, r);
     }
@@ -137,9 +196,17 @@ export function clusterLayout(members: number[], links: Links) {
   }
   let peak = 0;
   for (const v of rank.values()) peak = Math.max(v, peak);
-  const score = (i: number) =>
-    (0.6 * rank.get(i)!) / peak + (0.4 * neighbors.get(i)!.size) / maxDegree;
-  const ordered = [...members].sort((a, b) => score(b) - score(a) || a - b);
+  const score = (i: number) => {
+    const central =
+      (0.6 * rank.get(i)!) / peak + (0.4 * strength.get(i)!) / maxDegree;
+    return files
+      ? behavior(files[i], links[i]) * (0.45 + 0.55 * central)
+      : central;
+  };
+  const scores = new Map(members.map((i) => [i, score(i)]));
+  const ordered = [...members].sort(
+    (a, b) => scores.get(b)! - scores.get(a)! || a - b,
+  );
   const hubs: number[] = [];
   const budget = Math.min(9, Math.ceil(Math.sqrt(ids.size / 4)));
   // Reward distance from prior seeds, but allow adjacent hubs with their
@@ -150,6 +217,12 @@ export function clusterLayout(members: number[], links: Links) {
       weight = 0;
     for (const id of ordered) {
       if (distance.get(id) === 0) continue;
+      if (
+        files &&
+        hubs.length &&
+        scores.get(id)! < scores.get(ordered[0])! * 0.13
+      )
+        continue;
       const ns = neighbors.get(id)!;
       let uncovered = 0;
       for (const j of ns) if ((distance.get(j) ?? Infinity) > 1) uncovered++;
@@ -159,7 +232,7 @@ export function clusterLayout(members: number[], links: Links) {
       )
         continue;
       const value =
-        score(id) *
+        scores.get(id)! *
         (1 + Math.log1p(distance.get(id) ?? 0)) *
         (0.5 + uncovered / ns.size);
       if (value > weight) {
@@ -234,14 +307,14 @@ export function clusterLayout(members: number[], links: Links) {
       hub,
       ...ordered.filter((i) => i !== hub && owner.get(i) === hub),
     ];
-    const across = Math.ceil(Math.sqrt(files.length * 0.41));
+    const radius = Math.ceil(Math.sqrt(files.length / 3));
     return {
       hub,
       files,
-      across,
+
       degree: neighbors.get(hub)!.size,
-      width: across * 200 + 16,
-      height: Math.ceil(files.length / across) * 76 + 52,
+      width: radius * 510 + 250,
+      height: radius * 224 + 160,
       x: 0,
       y: 0,
     };
@@ -256,12 +329,30 @@ export function clusterLayout(members: number[], links: Links) {
     centers.set(b.hub, { x: cx, y: cy });
     b.x = cx - b.width / 2;
     b.y = cy - b.height / 2;
-    b.files.forEach((i, j) =>
-      points.set(i, {
-        x: b.x + 16 + (j % b.across) * 200,
-        y: b.y + 40 + Math.floor(j / b.across) * 76,
-      }),
-    );
+    // Place the hub at the origin and expand along real dependency links.
+    const frontier = [b.hub],
+      seen = new Set(frontier);
+    for (const parent of frontier)
+      for (const child of neighbors.get(parent)!) {
+        if (owner.get(child) !== b.hub || seen.has(child)) continue;
+        frontier.push(child);
+        seen.add(child);
+      }
+    let ring = 0,
+      start = 0;
+    frontier.forEach((id, j) => {
+      if (j > 3 * ring * (ring + 1)) {
+        start = j;
+        ring++;
+      }
+      const angle =
+        (2 * Math.PI * (j - start)) /
+        Math.min(frontier.length - start, Math.max(1, 6 * ring));
+      points.set(id, {
+        x: cx + ring * 255 * Math.cos(angle) - 92,
+        y: cy + ring * 112 * Math.sin(angle) - 30,
+      });
+    });
   }
   return {
     points,

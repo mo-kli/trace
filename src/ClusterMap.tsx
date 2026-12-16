@@ -65,7 +65,10 @@ export function ClusterMap({
 }: Props) {
   const flow = useReactFlow();
   const { members } = cluster;
-  const layout = useMemo(() => clusterLayout(members, links), [members, links]);
+  const layout = useMemo(
+    () => clusterLayout(members, links, files),
+    [members, links, files],
+  );
   const routes = useMemo(
     () => connections(new Set(members), links),
     [members, links],
@@ -88,9 +91,24 @@ export function ClusterMap({
       flow.setCenter(p.x + 92, p.y + 30, { zoom: 1.15, duration: 280 });
     }
   }
+  const entering = useRef(false);
+  function enter(i: number) {
+    if (entering.current) return;
+    entering.current = true;
+    const center = layout.centers.get(i)!;
+    flow
+      .setCenter(center.x, center.y, {
+        zoom: Math.min(2, base.current * 2.5),
+        duration: 220,
+      })
+      .then(() => focus(i));
+  }
   const previous = useRef(select);
   useEffect(() => {
-    if (previous.current !== select) locate(select);
+    if (previous.current !== select) {
+      if (far) focus(select);
+      else locate(select);
+    }
     previous.current = select;
   }, [select]);
   const highlighted = routes.filter(
@@ -157,7 +175,25 @@ export function ClusterMap({
           onMove={(event, v) => {
             setZoom(v.zoom);
             if (event && base.current) {
-              if (v.zoom > base.current * 1.35) setFar(false);
+              if (far && v.zoom > base.current * 1.35) {
+                const pointer = event as MouseEvent;
+                let target = layout.owner.get(active)!;
+                if (Number.isFinite(pointer.clientX)) {
+                  const p = flow.screenToFlowPosition({
+                    x: pointer.clientX,
+                    y: pointer.clientY,
+                  });
+                  let min = Infinity;
+                  for (const [hub, c] of layout.centers) {
+                    const d = Math.hypot(c.x - p.x, c.y - p.y);
+                    if (d < min) {
+                      min = d;
+                      target = hub;
+                    }
+                  }
+                }
+                enter(target);
+              }
               if (
                 v.zoom <= base.current * 1.04 &&
                 v.zoom < zoom &&
@@ -224,19 +260,7 @@ export function ClusterMap({
                         onMouseEnter={() => setHover(b.hub)}
                         onMouseLeave={() => setHover(null)}
                         onClick={() => {
-                          previous.current = b.hub;
-                          choose(b.hub);
-                          setHover(null);
-                          setFar(false);
-                          flow.fitBounds(
-                            {
-                              x: b.x,
-                              y: b.y,
-                              width: b.width,
-                              height: b.height,
-                            },
-                            { duration: 320, padding: 0.12 },
-                          );
+                          enter(b.hub);
                         }}
                       >
                         <div>
@@ -248,7 +272,7 @@ export function ClusterMap({
                           <small>{b.degree} direct links</small>
                         </div>
                         {fields[k]}
-                        <span>Explore neighborhood →</span>
+                        <span>Zoom to focus →</span>
                       </button>
                     );
                   })}
@@ -385,8 +409,8 @@ export function ClusterMap({
           <button
             title="Zoom in"
             onClick={() => {
-              if (far) setFar(false);
-              flow.zoomIn();
+              if (far) enter(layout.owner.get(active)!);
+              else flow.zoomIn();
             }}
           >
             <Plus />
