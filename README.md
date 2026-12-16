@@ -192,3 +192,7 @@ Changed functions and hunks on the left connect to changed fields and functions 
 These are lexical hints, not resolved call paths. Trace uses indexed Python and C++ function spans, simple field patterns including ROS messages and config keys, and fallback Git hunks. Repeated names within a scope can be combined and ambiguous destinations are skipped. The Features view is computed independently of MCP proposals and Git stack membership.
 
 Feature cards display the enclosing class or C++ qualifier. Reference matching considers local scopes, self and this, qualified calls, simple Python import aliases, and common typed Python and C++ parameters. It falls back to unique changed names for unknown receivers. This is static inference. Overloads, nested scopes and dynamic dispatch may still be ambiguous.
+
+### Show MCP checks on the graph
+
+In Groups, load the matching `.groups.json` proposal and select **View on graph**. Purple cards open the question and its session checkmark. The right side opens the proposed source lines, or the file diff for whole-file references. Gold targets are shared across checks by exact file and line. Distinct lines stay independently accessible even inside one function. Hide tests removes hidden targets from the graph. Use **Inferred links** or **MCP checks** to switch views. Question completion is shared with Groups and leaves file review marks and Git branches untouched.

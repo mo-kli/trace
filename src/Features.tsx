@@ -8,7 +8,12 @@ import { ZoomBar } from "./GraphUI";
 import { useCamera } from "./camera";
 
 const cache = new WeakMap<number[], Feature[]>();
-type Props = {
+import { questionGraph } from "./questionGraph";
+import type { ProposalState } from "./Groups";
+type Props = ProposalState & {
+  overlay: boolean;
+  switchOverlay: (enable: boolean) => void;
+  hidden: Set<number>;
   query: string;
   page: number;
   update: (q: string, p: number) => void;
@@ -16,14 +21,14 @@ type Props = {
   changes: number[];
   select: number;
   line: number;
-  go: (i: number, offset: number) => void;
+  go: (i: number, offset: number, line?: number) => void;
   leave: () => void;
   hover: number | null;
   setHover: (i: number | null) => void;
 };
 export function Features(props: Props) {
   const { changes, files, go, leave, select, line, hover, setHover } = props;
-  const [rows, set] = useState(() => cache.get(changes));
+  const [baseRows, set] = useState(() => cache.get(changes));
   const [point, pointAt] = useState<Unit>();
   const [progress, report] = useState(0);
   const { query, page, update } = props;
@@ -31,7 +36,7 @@ export function Features(props: Props) {
     flow = useReactFlow();
   const [zoom, scale] = useState(camera.initial?.zoom ?? 1);
   useEffect(() => {
-    if (rows) return;
+    if (baseRows) return;
     let worker: Worker;
     try {
       worker = new WorkerFactory();
@@ -53,7 +58,16 @@ export function Features(props: Props) {
       report(-1);
     }
     return () => worker.terminate();
-  }, [changes, files, rows]);
+  }, [changes, files, baseRows]);
+  const { overlay, proposal, hidden, checked, toggleCheck } = props;
+  const [active, focus] = useState<number>();
+  const rows = useMemo(
+    () =>
+      overlay && proposal && baseRows
+        ? questionGraph(proposal, baseRows, files, hidden)
+        : baseRows,
+    [overlay, proposal, baseRows, files, hidden],
+  );
   const count = useMemo(() => {
     const counts = new Map<Unit, number>();
     for (const row of rows ?? [])
@@ -66,7 +80,9 @@ export function Features(props: Props) {
       (r) =>
         !q ||
         [r.anchor, ...r.support].some((u) =>
-          (displayName(u) + " " + files[u.file].path).toLowerCase().includes(q),
+          (displayName(u) + " " + (files[u.file]?.path ?? u.sample))
+            .toLowerCase()
+            .includes(q),
         ),
     );
   }, [rows, files, query]);
@@ -111,7 +127,29 @@ export function Features(props: Props) {
   }
   function card(u: Unit, top: number, x: number) {
     const shared = count.get(u) ?? 0;
-    const selected = u.file === select && line === -u.offset;
+    const k = u.question;
+    if (k !== undefined)
+      return (
+        <button
+          key={"q" + k}
+          className={
+            "featureNode questionNode nopan " + (active === k ? "active" : "")
+          }
+          style={{ top, left: x }}
+          onMouseEnter={() => pointAt(u)}
+          onMouseLeave={() => pointAt(undefined)}
+          onClick={() => focus(k)}
+          title={u.name + " · " + u.sample}
+        >
+          <small>
+            {checked.has(k) ? "✓ Complete" : "Review check"} · {k + 1}
+          </small>
+          <b>{u.name}</b>
+          <span>{u.sample}</span>
+        </button>
+      );
+    const selected =
+      u.file === select && line === (overlay ? u.line : -u.offset);
     return (
       <button
         key={x + ":" + top}
@@ -134,7 +172,7 @@ export function Features(props: Props) {
           pointAt(undefined);
           setHover(null);
         }}
-        onClick={() => go(u.file, u.offset)}
+        onClick={() => go(u.file, u.offset, overlay ? u.line : 0)}
       >
         <small>
           {shared > 1 ? "Shared ×" + shared + " · " : ""}
@@ -143,7 +181,7 @@ export function Features(props: Props) {
         <b>{displayName(u)}</b>
         <span>
           {files[u.file].path.split("/").pop()}{" "}
-          {u.line > 0 && (u.add ? "L" : "old L") + u.line}
+          {u.line > 0 && (overlay || u.add ? "L" : "old L") + u.line}
         </span>
         <code>{u.sample}</code>
       </button>
@@ -155,6 +193,15 @@ export function Features(props: Props) {
         <button className="mode" onClick={leave}>
           ← Graph
         </button>
+        {proposal && (
+          <button
+            className="mode"
+            aria-pressed={overlay}
+            onClick={() => props.switchOverlay(!overlay)}
+          >
+            {overlay ? "Inferred links" : "MCP checks"}
+          </button>
+        )}
         <input
           aria-label="Filter features"
           placeholder="Symbol or path"
@@ -177,6 +224,19 @@ export function Features(props: Props) {
           ›
         </button>
       </header>
+      {overlay && active !== undefined && proposal?.[active] && (
+        <div className="questionPanel">
+          <strong>{proposal[active].title}</strong>
+          <p>{proposal[active].check}</p>
+          <button onClick={() => toggleCheck(active)}>
+            {checked.has(active) ? "Reopen check" : "Complete check"}
+          </button>
+          <button onClick={() => focus(undefined)}>Close</button>
+        </div>
+      )}
+      {rows && !filtered.length && (
+        <p>No matching changes. Check search and hidden tests.</p>
+      )}
       {!rows ? (
         <p>
           {progress < 0
@@ -240,7 +300,9 @@ export function Features(props: Props) {
             <button onClick={() => reset()}>Reset</button>
           </div>
           <div className="legend">
-            Solid · edited lines　Dashed · context　Gold · shared
+            {overlay
+              ? "MCP proposal · Gold indicates shared references"
+              : "Solid · edited lines　Dashed · context　Gold · shared"}
           </div>
         </div>
       )}

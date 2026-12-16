@@ -5,7 +5,8 @@ export type Unit = {
   name: string;
   scope: string;
   module: string;
-  kind: "Function" | "Field" | "Hunk" | "File";
+  question?: number;
+  kind: "Question" | "Line" | "Function" | "Field" | "Hunk" | "File";
   line: number;
   offset: number;
   add: number;

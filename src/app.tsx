@@ -1,3 +1,4 @@
+import type { ReviewQuestion } from "./groups";
 import { Features } from "./Features";
 import { Checkpoint } from "./Checkpoint";
 import { atBase, consumers } from "./architecture";
@@ -1311,6 +1312,20 @@ function App({ review }: { review: Review }) {
   }
   const f = files[sel];
   const [flowJump, repeatJump] = useState(0);
+  const [proposal, loadProposal] = useState<ReviewQuestion[]>();
+  const [checked, setChecked] = useState(new Set<number>());
+  function toggleCheck(k: number) {
+    setChecked((old) => {
+      const next = new Set(old);
+      if (!next.delete(k)) next.add(k);
+      return next;
+    });
+  }
+  const [overlay, showOverlay] = useState(false);
+  function switchOverlay(enable: boolean) {
+    updateFeatures({ query: "", page: 0 });
+    showOverlay(enable);
+  }
   const [featureView, updateFeatures] = useState({ query: "", page: 0 });
   const [features, showFeatures] = useState(false);
   const [tracing, trace] = useState(false);
@@ -1412,7 +1427,9 @@ function App({ review }: { review: Review }) {
     Number(hideTests) +
     ":" +
     (features
-      ? "features"
+      ? overlay
+        ? "questions"
+        : "features"
       : overview
         ? "all"
         : current
@@ -1434,6 +1451,7 @@ function App({ review }: { review: Review }) {
       tracing,
       features,
       featureView,
+      overlay,
       hideTests,
       wide,
       route,
@@ -1469,6 +1487,7 @@ function App({ review }: { review: Review }) {
     trace(v.tracing);
     showFeatures(v.features);
     updateFeatures(v.featureView);
+    showOverlay(v.overlay);
     setHideTests(v.hideTests);
     expand(v.wide);
     setHover(null);
@@ -1728,6 +1747,21 @@ function App({ review }: { review: Review }) {
           }}
         />
         <Groups
+          {...{ proposal, checked, toggleCheck }}
+          load={(q) => {
+            loadProposal(q);
+            setChecked(new Set());
+            switchOverlay(true);
+            cameras.current.delete(Number(hideTests) + ":questions");
+          }}
+          graph={() => {
+            remember();
+            switchOverlay(true);
+            showFeatures(true);
+            expand(false);
+            trace(false);
+            setHover(null);
+          }}
           review={review}
           links={allLinks}
           done={done}
@@ -1900,6 +1934,14 @@ function App({ review }: { review: Review }) {
                   />
                 ) : features ? (
                   <Features
+                    {...{
+                      proposal,
+                      checked,
+                      toggleCheck,
+                      overlay,
+                      switchOverlay,
+                    }}
+                    hidden={hideTests ? tests : noFiles}
                     {...featureView}
                     update={(query, page) => updateFeatures({ query, page })}
                     {...{ files, changes, select: sel, line, hover, setHover }}
@@ -1907,11 +1949,11 @@ function App({ review }: { review: Review }) {
                       remember();
                       showFeatures(false);
                     }}
-                    go={(i, offset) => {
+                    go={(i, offset, sourceLine = 0) => {
                       remember();
                       pick(i);
-                      jump(-offset);
-                      mode(false);
+                      jump(sourceLine || -offset);
+                      mode(sourceLine > 0);
                       repeatJump((n) => n + 1);
                     }}
                   />

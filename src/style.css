@@ -1631,3 +1631,21 @@ aside .folder .grow,
   color: var(--mint);
   background: #193433;
 }
+.featureNode.questionNode {
+  border-left-color: #b6a0fa;
+  background: #23243b;
+}
+.questionNode span {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.questionPanel {
+  padding: 10px 14px;
+  max-height: 165px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  border-bottom: var(--border);
+  background: #1a2030;
+}
+.questionPanel p { margin: 6px 0; color: #b6c7df; }
+.questionPanel button { display: inline-flex; color: var(--mint); }

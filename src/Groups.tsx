@@ -7,12 +7,24 @@ import {
 } from "./groups";
 import type { Review } from "./model";
 import type { Link } from "./architecture";
+export type ProposalState = {
+  proposal?: ReviewQuestion[];
+  checked: Set<number>;
+  toggleCheck: (k: number) => void;
+};
 export function Groups({
+  proposal,
+  checked,
+  toggleCheck,
+  load,
+  graph,
   review,
   links,
   open,
   done,
-}: {
+}: ProposalState & {
+  load: (q: ReviewQuestion[]) => void;
+  graph: () => void;
   review: Review;
   links: Link[][];
   open: (i: number, line?: number) => void;
@@ -24,10 +36,10 @@ export function Groups({
     () => (show ? groupChanges(review.files, links) : []),
     [show, review, links],
   );
-  const [proposal, propose] = useState<ReviewQuestion[]>();
+
   const [error, warn] = useState("");
   const [agent, useAgentView] = useState(false);
-  const [checked, check] = useState(new Set<number>());
+
   function download() {
     const url = URL.createObjectURL(
       new Blob([JSON.stringify(plan(review, groups, links), null, 2)], {
@@ -52,6 +64,17 @@ export function Groups({
       </button>
       <dialog className="inspect" ref={ref} onClose={() => set(false)}>
         <header>
+          {agent && proposal && (
+            <button
+              className="review"
+              onClick={() => {
+                ref.current?.close();
+                graph();
+              }}
+            >
+              View on graph
+            </button>
+          )}
           {agent ? "Review questions" : groups.length + " suggested groups"}
           <div className="grow" />
           {!agent && (
@@ -72,8 +95,7 @@ export function Groups({
               if (!file) return;
               try {
                 const data = readProposal(await file.text(), review);
-                propose(data);
-                check(new Set());
+                load(data);
                 useAgentView(true);
                 warn("");
               } catch (err) {
@@ -104,11 +126,7 @@ export function Groups({
                 <p>{question}</p>
                 <button
                   aria-pressed={checked.has(k)}
-                  onClick={() => {
-                    const next = new Set(checked);
-                    if (!next.delete(k)) next.add(k);
-                    check(next);
-                  }}
+                  onClick={() => toggleCheck(k)}
                 >
                   {checked.has(k) ? "Reopen check" : "Complete check"}
                 </button>

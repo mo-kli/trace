@@ -149,3 +149,28 @@ test("C++ typed receivers disambiguate identical field names", () => {
     ["B"],
   );
 });
+import { questionGraph } from "../src/questionGraph.ts";
+test("MCP graph shares exact references, respects hidden tests and retains context lines", () => {
+  const files = [
+    {
+      path: "a.py",
+      symbols: [{ name: "tick", kind: "Function", line: 2, end: 6 }],
+    },
+    { path: "test.py", symbols: [] },
+  ];
+  const questions = [3, 4].map((line) => ({
+    title: "Inspect",
+    check: "Why?",
+    items: [
+      { id: 0, line },
+      { id: 0, line: 5 },
+      { id: 1, line: 0 },
+    ],
+  }));
+  const [a, b] = questionGraph(questions, [], files, new Set([1]));
+  assert.equal(a.support.length, 2);
+  assert.equal(a.support[0].name, "tick");
+  assert.notEqual(a.support[0], b.support[0]);
+  assert.equal(a.support[1], b.support[1]);
+  assert.equal(b.anchor.question, 1);
+});
