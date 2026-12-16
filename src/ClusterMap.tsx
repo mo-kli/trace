@@ -93,8 +93,9 @@ export function ClusterMap({
     return cache;
   }, [layout, files]);
   const [keyOpen, showKey] = useState(false);
-  const mix = useMemo(() => summarize(files, members).mix, [files, members]);
+  const aggregate = useMemo(() => summarize(files, members), [files, members]);
   const active = owners.get(hover ?? (pinned ? select : -1));
+  const keyStats = active ? stats.get(active)! : aggregate;
   const hovered = hover !== null && active ? stats.get(active) : undefined;
   const scale = (b: Branch) =>
     zoom >= 0.5
@@ -287,7 +288,7 @@ export function ClusterMap({
           </button>
           {keyOpen && (
             <div className="keyBody">
-              {(active ? stats.get(active)!.mix : mix).map(([key, n]) => (
+              {keyStats.mix.map(([key, n]) => (
                 <span key={key}>
                   <TypeMark kind={key} />
                   {key}
@@ -295,7 +296,21 @@ export function ClusterMap({
                 </span>
               ))}
               <hr />
-              Top stripe shows file mix. The badge marks the most common type.
+              {keyStats.roles.length > 0 && (
+                <>
+                  Roles · included above
+                  {keyStats.roles.map(([key, n]) => (
+                    <span key={key}>
+                      <TypeMark kind={key} />
+                      {key}
+                      <b>{n}</b>
+                    </span>
+                  ))}
+                  <hr />
+                </>
+              )}
+              Top stripe shows file types. Test and ROS roles can overlap. +N
+              counts additional categories.
               <p>
                 Bottom bar shows edited lines on a log scale. <em>Added</em> ·{" "}
                 <i>Removed</i>

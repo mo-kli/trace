@@ -12,11 +12,16 @@ export const palette = {
   Other: "#9fb4ca",
 };
 export type Family = keyof typeof palette;
+const testPath = /(^|\/)(tests?\/|test_)|[_.]test\./i;
 export function family(f: FileInfo): Family {
+  const type = fileType(f);
+  if (type === "ROS interface") return type;
+  if (f.topics.length) return "ROS node";
+  return testPath.test(f.path) ? "Test" : type;
+}
+function fileType(f: FileInfo): Family {
   const path = f.path.toLowerCase();
   if (/\.(msg|srv|action|idl)$/.test(path)) return "ROS interface";
-  if (f.topics.length) return "ROS node";
-  if (/(^|\/)(tests?\/|test_)|[_.]test\./.test(path)) return "Test";
   if (/\.(h|hh|hpp|hxx)$/.test(path)) return "Header";
   if (path.endsWith(".c")) return "C";
   if (/\.(cpp|cc|cxx)$/.test(path)) return "C++";
@@ -27,12 +32,16 @@ export function family(f: FileInfo): Family {
 }
 export function summarize(files: FileInfo[], ids: number[]) {
   const counts = new Map<Family, number>();
+  const roles = new Map<Family, number>();
   let add = 0,
     del = 0,
     binary = 0;
   for (const id of ids) {
     const f = files[id],
-      key = family(f);
+      key = fileType(f);
+    if (testPath.test(f.path)) roles.set("Test", (roles.get("Test") ?? 0) + 1);
+    if (f.topics.length)
+      roles.set("ROS node", (roles.get("ROS node") ?? 0) + 1);
     counts.set(key, (counts.get(key) ?? 0) + 1);
     if (!f.stats) continue;
     const [a, d] = f.stats.map(Number);
@@ -49,6 +58,7 @@ export function summarize(files: FileInfo[], ids: number[]) {
     del,
     binary,
     mix,
+    roles: [...roles].sort((a, b) => b[1] - a[1]),
     total,
     volume: Math.min(100, Math.log2(1 + total) * 10),
   };

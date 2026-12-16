@@ -31,6 +31,20 @@ test("file mix counts each file once and binary edits do not distort the line me
     files.map((_, i) => i),
   );
   assert.deepEqual([summary.add, summary.del, summary.binary], [12, 6, 1]);
-  assert.equal(summary.mix.length, 7);
+  assert.equal(summary.mix.length, 6);
   assert.ok(summary.volume > summarize(files, [0]).volume);
+});
+test("test and ROS roles overlap without inflating the file distribution", () => {
+  const files = ["test_driver.py", "tests/check.cpp", "driver.py"].map(
+    (path, i) => ({ path, topics: i ? [] : [["publish", "pose", "Pose", 1]] }),
+  );
+  const result = summarize(files, [0, 1, 2]);
+  assert.deepEqual(result.mix, [
+    ["Python", 2],
+    ["C++", 1],
+  ]);
+  assert.deepEqual(result.roles, [
+    ["Test", 2],
+    ["ROS node", 1],
+  ]);
 });

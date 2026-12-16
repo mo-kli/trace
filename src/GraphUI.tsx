@@ -66,10 +66,13 @@ export function SummaryCard({
   stats: ReturnType<typeof summarize>;
   tiny: boolean;
 }) {
-  const { mix, add, del, volume, total, binary } = stats;
+  const { mix, roles, add, del, volume, total, binary } = stats;
+  const breakdown = [...mix, ...roles];
+  const shown = roles.length ? [mix[0], roles[0]] : mix.slice(0, 2);
+  const extra = breakdown.length - shown.length;
   const description = [
     f.path,
-    mix.map(([key, n]) => n + " " + key).join(" · "),
+    breakdown.map(([key, n]) => n + " " + key).join(" · "),
     "+" + add + " −" + del + (binary ? " · " + binary + " binary" : ""),
   ].join("\n");
   return (
@@ -85,17 +88,34 @@ export function SummaryCard({
           <i key={key} style={{ flex: n, background: palette[key] }} />
         ))}
       </div>
-      <div className="summaryTitle">
-        <TypeMark
-          kind={mix[0][0]}
-          group={count > 1 ? mix[0][1] + " of " + count + " files" : undefined}
-        />
-        {!tiny && <strong>{basename(f)}</strong>}
-        {tiny && count > 1 && <b>{count}</b>}
-      </div>
+      {count > 1 ? (
+        <>
+          <div className="hubHeading">
+            {!tiny && <strong>{basename(f)}</strong>}
+            <b>
+              {count}
+              {!tiny && " files"}
+            </b>
+          </div>
+          <div className="hubMix">
+            {shown.map(([key, n]) => (
+              <div key={key}>
+                <TypeMark kind={key} group={n + " of " + count + " files"} />
+                <b>{n}</b>
+              </div>
+            ))}
+            {extra > 0 && <small>+{extra}</small>}
+          </div>
+        </>
+      ) : (
+        <div className="summaryTitle">
+          <TypeMark kind={mix[0][0]} />
+          {!tiny && <strong>{basename(f)}</strong>}
+        </div>
+      )}
       {!tiny && (
         <div className="summaryStats">
-          <span>{count > 1 ? count + " files" : mix[0][0]}</span>
+          <span>{count > 1 ? "Lines" : (roles[0]?.[0] ?? mix[0][0])}</span>
           <small>
             {binary && !total ? (
               "Binary"

@@ -1325,3 +1325,72 @@ aside .file {
     }
   }
 }
+.summary.bundle {
+  gap: 5px;
+  padding: 14px 10px 8px;
+}
+.hubHeading,
+.hubMix,
+.hubMix > div {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.hubHeading,
+.hubMix {
+  width: 100%;
+  justify-content: space-between;
+}
+.hubHeading strong {
+  font-size: 20px;
+}
+.hubHeading b {
+  white-space: nowrap;
+  color: #c5d6e5;
+  font-size: 16px;
+}
+.hubMix {
+  justify-content: flex-start;
+  gap: 13px;
+  font-size: 18px;
+}
+.hubMix .typeMark {
+  font-size: 16px;
+  height: 24px;
+  padding: 0 3px;
+}
+.hubMix small {
+  font-size: 15px;
+  color: #b5c7de;
+}
+.bundle.glyph {
+  padding: 19px 8px 7px;
+  gap: 2px;
+}
+.glyph .hubHeading,
+.glyph .hubMix {
+  justify-content: center;
+}
+.glyph .hubHeading b {
+  font-size: 35px;
+  line-height: 39px;
+}
+.glyph .hubMix,
+.glyph .hubMix .typeMark {
+  font-size: 22px;
+  height: 32px;
+}
+.hubMix:has(small) {
+  gap: 5px;
+}
+.hubMix:has(small) .typeMark,
+.hubMix:has(small) > div {
+  font-size: 16px;
+}
+.hubMix > div {
+  gap: 3px;
+}
+.keyBody {
+  max-height: 55vh;
+  overflow: auto;
+}
