@@ -8,7 +8,7 @@ Continue in order from the first unchecked item. Keep the Git-only workflow usab
 - [x] 4. Named clusters and better overview proportions.
 - [x] 5. Compare inferred dependencies at base and head.
 - [x] 6. Logical review groups with an exportable stack plan. Create cumulative local Git branches and optionally draft stacked PRs via gh. Preserve the source checkout and verify final tree equality.
-- [ ] 7. Highlight unchanged consumers of changed interfaces.
+- [x] 7. Highlight unchanged consumers of changed interfaces.
 - [ ] 8. Identify changes since the previous reviewed revision.
 - [ ] 9. Provide procedural evidence and PR drafts for every stack layer. Support optional coding-agent enrichment through MCP, with explicit publication.
 Verified in Chromium on 400 files. Flow → Graph and Back restored 100% cluster zoom. Forward returned to Focus. History is in-session and does not restore the internal Flow step.

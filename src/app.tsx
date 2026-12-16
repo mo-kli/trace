@@ -1,3 +1,4 @@
+import { atBase, consumers } from "./architecture";
 import { Groups } from "./Groups";
 import { Architecture } from "./Architecture";
 import { Divider } from "./Divider";
@@ -1310,6 +1311,14 @@ function App({ review }: { review: Review }) {
   const [flowJump, repeatJump] = useState(0);
   const [tracing, trace] = useState(false);
   const visibleDone = hideTests ? done.filter((i) => !tests.has(i)) : done;
+  const priorLinks = useMemo(() => index(atBase(files)), [files]);
+  const affected = useMemo(
+    () =>
+      consumers(files, priorLinks, allLinks, sel).filter(
+        ([i]) => !hideTests || !tests.has(i),
+      ),
+    [files, priorLinks, allLinks, sel, hideTests, tests],
+  );
   const risks = useMemo(
     () => impact(files, sel).filter((r) => !hideTests || !tests.has(r.file)),
     [files, sel, hideTests, tests],
@@ -2018,6 +2027,18 @@ function App({ review }: { review: Review }) {
             </div>
             {!src && (
               <Interfaces key={"api" + sel} file={f} go={(l) => open(sel, l)} />
+            )}
+            {!!affected.length && (
+              <details className="risks">
+                <summary>
+                  Possible unchanged consumers ({affected.length})
+                </summary>
+                {affected.map(([i, label]) => (
+                  <button key={i} onClick={() => focusFile(i)}>
+                    {files[i].path} · {label}
+                  </button>
+                ))}
+              </details>
             )}
             {!!risks.length && (
               <details className="risks" open>

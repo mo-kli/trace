@@ -30,3 +30,37 @@ export function compareEdges(left: Link[][], right: Link[][]) {
       [...b].filter(([k]) => !a.has(k)).map(([, e]) => ({ ...e, delta: "+" })),
     );
 }
+
+// Restrict to inbound calls/imports and outbound ROS message links. A match is
+// a lead for the reviewer, not proof of a breaking change.
+export function consumers(
+  files: FileInfo[],
+  before: Link[][],
+  after: Link[][],
+  i: number,
+) {
+  const f = files[i];
+  if (!f.stats || f.status === "Added") return [];
+  const current = new Set(
+    f.status === "Deleted"
+      ? []
+      : f.symbols.map((s) => s.name + " " + s.signature),
+  );
+  const changed = (f.status === "Deleted" ? f.symbols : f.before).filter(
+    (s) => !current.has(s.name + " " + s.signature),
+  );
+  if (!changed.length) return [];
+  const names = new Set(changed.map((s) => s.name.split("::").pop() + "()"));
+  const result = new Map<number, string>();
+  for (const e of [...before[i], ...after[i]]) {
+    const other = e.from === i ? e.to : e.from;
+    if (files[other].status !== "Unchanged") continue;
+    if (
+      f.path.endsWith(".msg") ||
+      (e.to === i &&
+        (names.has(e.label) || /import|include|header/.test(e.label)))
+    )
+      result.set(other, e.label);
+  }
+  return [...result];
+}

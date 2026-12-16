@@ -19,3 +19,18 @@ test("compare a replaced call once even though both endpoints index it", () => {
   );
   assert.deepEqual(base[2].calls, ["old"]);
 });
+import { consumers } from "../src/architecture.ts";
+test("an unchanged caller remains discoverable after a function disappears", () => {
+  const e = { from: 1, to: 0, label: "drive()" };
+  const files = [
+    {
+      status: "Modified",
+      stats: ["0", "2"],
+      path: "robot.py",
+      before: [{ name: "drive", signature: "drive()" }],
+      symbols: [],
+    },
+    { status: "Unchanged" },
+  ];
+  assert.deepEqual(consumers(files, [[e], [e]], [[], []], 0), [[1, "drive()"]]);
+});
