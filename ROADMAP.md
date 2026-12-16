@@ -10,7 +10,11 @@ Continue in order from the first unchecked item. Keep the Git-only workflow usab
 - [x] 6. Logical review groups with an exportable stack plan. Create cumulative local Git branches and optionally draft stacked PRs via gh. Preserve the source checkout and verify final tree equality.
 - [x] 7. Highlight unchanged consumers of changed interfaces.
 - [x] 8. Identify changes since the previous reviewed revision.
-- [ ] 9. Provide procedural evidence and PR drafts for every stack layer. Support optional coding-agent enrichment through MCP, with explicit publication.
+- [x] 9. Provide procedural evidence and PR drafts for every stack layer. Support optional coding-agent enrichment through MCP, with explicit publication.
 Verified in Chromium on 400 files. Flow → Graph and Back restored 100% cluster zoom. Forward returned to Focus. History is in-session and does not restore the internal Flow step.
 Steps 2–5. Pane width and stars survived reload, Next advanced progress on 401 files. Architecture uses a searchable edge comparison with clickable endpoints, tested for replaced calls. Layout uses the main file stem as cluster name.
 Stack refinement verified with a 401-file Chromium export. 12 local layers reproduce HEAD. Tests cover a dirty index and branch collisions.
+
+Step 9 verified over stdio with the Python MCP client. All three tools responded and the CLI preview combined notes with procedural evidence. No live GitHub publication was exercised. Run python3 tests/stack.py, node --test tests/*.mjs and cargo test --locked for local regressions.
+
+Follow-up opportunities include preserving the internal Flow step, drawing added and removed edges directly on the canvas, richer grouping controls, TypeScript support and testing gh publication in a disposable repository.

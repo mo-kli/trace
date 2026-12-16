@@ -59,7 +59,40 @@ def build(plan, prefix):
 
 
 def draft(layer):
-    return "Changed paths\n\n"+"\n".join("- "+p for p in layer["paths"])
+    files = layer.get("evidence", [])
+    signals = set()
+    topics = set()
+    outside = set()
+    added = removed = 0
+    for f in files:
+        signals.update(f.get("signals", []))
+        topics.update(f"{role} {topic} ({kind})" for role, kind, topic, _ in f.get("topics", []))
+        outside.update(f"{edge['path']} ({edge['label']})" for edge in f.get("related", [])
+                       if not edge["withinGroup"])
+        a, d = f["stats"]
+        if a.isdigit() and d.isdigit():
+            added += int(a)
+            removed += int(d)
+    lines = []
+    note = layer.get("agent")
+    if note:
+        for field in ("summary", "risks", "verification"):
+            lines.extend(["## "+field.capitalize(), note[field], ""])
+    lines += ["## Git changes", f"{len(layer['paths'])} paths"]
+    if files:
+        lines.append(f"+{added} / -{removed} text lines across indexed files")
+    lines.extend("- `"+path+"`" for path in layer["paths"])
+    for heading, items in [("Change signals", signals), ("ROS endpoints", topics),
+                           ("Inferred connections outside this group (sample)", outside)]:
+        if items:
+            lines += ["", "## "+heading]
+            lines.extend("- "+s for s in sorted(items)[:20])
+    lines += ["", "## Suggested checks", "- Build and test this layer against its parent."]
+    if topics:
+        lines.append("- Verify topic names and message types at both endpoints.")
+    if outside:
+        lines.append("- Check compatibility with linked files outside this layer.")
+    return "\n".join(lines)
 
 
 def main():
@@ -67,8 +100,18 @@ def main():
     parser.add_argument("plan", type=Path)
     parser.add_argument("--create", metavar="PREFIX")
     parser.add_argument("--publish", metavar="GITHUB_BASE")
+    parser.add_argument("--notes", type=Path)
     args = parser.parse_args()
     plan = json.loads(args.plan.read_text())
+    if args.notes:
+        saved = json.loads(args.notes.read_text())
+        if (saved["base"], saved["head"], saved["paths"]) != (
+                plan["base"], plan["head"], [l["paths"] for l in plan["layers"]]):
+            parser.error("Notes belong to another stack")
+        for number, note in saved["notes"].items():
+            layer = plan["layers"][int(number)-1]
+            layer["title"] = note["title"]
+            layer["agent"] = note
     os.chdir(git("rev-parse", "--show-toplevel").decode().rstrip("\n"))
     layers = validate(plan)
     for i, layer in enumerate(layers):

@@ -127,3 +127,46 @@ Nodes represent files, labeled with the first class where available. Edges are i
 After frontend edits rerun npm run build followed by cargo build. The parser tests run with cargo test after the frontend build.
 
 Run the graph selection tests with `node --experimental-strip-types --test tests/*.mjs` on Node 22.6 or later.
+
+## Navigate and resume a review
+
+Use Alt + Left or Right for review history. Drag a pane divider or focus it and use the arrow keys. Double-click to reset. Diff shows hunk navigation when there are multiple hunks. Star a file to bookmark it. Next (N) marks the current file reviewed and advances through unreviewed changes in the active order.
+
+Architecture compares inferred calls, ROS topics and file associations. Click either endpoint to inspect it. Possible unchanged consumers include static matches from the previous revision. These are review hints and depend on parser coverage.
+
+Save a checkpoint before reviewing an agent's next revision. Open the new range on the same browser origin with the same base commit. Checkpoint lists updated, new and reverted paths and lets you carry forward review marks when Git blob and mode match. Storage is browser-local and one checkpoint is shared per repository name and base.
+
+## From groups to stacked PRs
+
+Open Groups and export the suggested stack. All changed files are included, even hidden tests. Each submodule pin is atomic. Review the JSON and adjust layer order, titles and membership as needed. Grouping and dependency order are heuristic. Cycles, file moves and shared declarations may require merging layers. Keep the evidence records together with their paths.
+
+Run the helper from the reviewed checkout with Python 3.10+ and Git. The default prints drafts without creating branches.
+
+```sh
+python3 /path/to/trace_stack.py trace-stack.json
+python3 /path/to/trace_stack.py trace-stack.json --create review
+```
+
+The second command creates review-01, review-02 and so on from the exact base commit with one cumulative commit per layer. It uses a temporary index and verifies exact path coverage and final tree equality before creating refs in one transaction. Run tests on intermediate layers separately.
+
+For GitHub, use a fresh prefix and an authenticated gh CLI configured for the same repository as origin. This example **creates branches, pushes them and opens draft PRs**, each targeting its predecessor.
+
+```sh
+python3 /path/to/trace_stack.py trace-stack.json --create proposal --publish main
+```
+
+The remote base must match the plan. Existing refs are protected. GitHub PR creation is sequential, so an API failure can leave a partially opened stack. Check existing branches and PRs before retrying.
+
+## Optional agent-assisted drafts
+
+The standalone helper generates path lists, line counts, change signals, ROS endpoints, inferred cross-group links and suggested checks. Preview all text before publishing. The JSON can contain private repository metadata.
+
+For Claude or another MCP client, install the Python MCP SDK with `python3 -m pip install 'mcp>=1.12,<2'` in a virtual environment. Configure a stdio server with that environment's Python executable and two absolute arguments, `/path/to/trace_mcp.py` and `/path/to/trace-stack.json`. Use a separate export name for each stack.
+
+Ask the agent to read stack_summary, inspect review_layer for each layer (ten file records per offset page), then call enrich_layer with a proposed title, summary, risks and verification. Ask it to distinguish suggested tests from observed runs. The server writes only a sibling trace-stack.notes.json file. It cannot publish. Apply the suggestions explicitly when previewing or creating a stack.
+
+```sh
+python3 /path/to/trace_stack.py trace-stack.json --notes trace-stack.notes.json
+```
+
+The helper checks the notes against the base, head and ordered layer paths. Git, gh and the browser work independently of MCP.
