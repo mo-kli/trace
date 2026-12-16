@@ -3,6 +3,7 @@ export type Sym = {
   name: string;
   kind: string;
   line: number;
+  end?: number;
   signature: string;
 };
 export type FileInfo = {

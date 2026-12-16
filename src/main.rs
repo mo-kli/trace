@@ -93,7 +93,7 @@ fn walk(
                 if n.kind() == "function_definition" {
                     caller = Some(out.len())
                 }
-                out.push(json!({"name":&s[name.byte_range()],"line":n.start_position().row+1,"signature":sig.trim(),"kind":if n.kind()=="function_definition"{"Function"}else{"Class"}}));
+                out.push(json!({"name":&s[name.byte_range()],"line":n.start_position().row+1,"end":n.end_position().row+1,"signature":sig.trim(),"kind":if n.kind()=="function_definition"{"Function"}else{"Class"}}));
             }
         }
         "call" | "call_expression" => {

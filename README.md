@@ -78,7 +78,9 @@ Trace combines normalized weighted PageRank (60%, damping 0.85) and weighted deg
 
 ## Function flow and ROS impact
 
-Choose **Flow** beside Source on a C++ or Python file, then choose a function. Branches, early returns, simple loops and jumps are derived on demand from the syntax tree. Click a step to open its source. Green, amber and red outlines indicate additions, replacements and removals. Counts show mapped lines. **Next** zooms to each changed step. Deleted lines are paired with replacements in patch order or marked “near” a surviving step. Mapping is approximate at function boundaries and for statements sharing a line. [Example flowchart](docs/flow.png)
+Choose **Flow** beside Source on a C++ or Python file. The [searchable function overview](docs/flows.png) ranks edited functions by added and removed lines within their syntax ranges. Select a function or use **Next edited flow** to move between changes. Removed functions in surviving files open the patch. Matching uses signatures and then names, so renames and ambiguous overloads can appear as separate edits.
+
+Branches, early returns, simple loops and jumps are derived on demand from the syntax tree. Click a step to open its source. Green, amber and red outlines indicate additions, replacements and removals. Counts show mapped lines. **Next** zooms to each changed step. Deleted lines are paired with replacements in patch order or marked “near” a surviving step. Mapping is approximate at function boundaries and for statements sharing a line. [Example flowchart](docs/flow.png)
 
 This is an approximate statement-level view. Complex constructs such as switch, exception handlers and nested callbacks may be shown as single steps. It does not model every execution path, exception or loop update. Functions over 200 steps are excluded.
 

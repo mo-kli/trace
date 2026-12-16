@@ -530,3 +530,80 @@ export function projection(
   }
   return { owners, edges: [...edges.values()] };
 }
+
+// Attribute both sides independently using syntax ranges. A nested function
+// owns its body, so its parent's line counts do not duplicate the edits.
+export function functionEdits(file: FileInfo, patch: string) {
+  const current = file.symbols.filter((s) => s.kind === "Function");
+  const base =
+    file.status === "Deleted"
+      ? current
+      : file.before.filter((s) => s.kind === "Function");
+  const rows = changedLines(patch);
+  function collect(symbols: typeof current, sign: string) {
+    const results = symbols.map(() => ({ count: 0, sample: "", offset: 0 }));
+    const stack: number[] = [];
+    let k = 0;
+    for (const row of rows) {
+      if (row.sign !== sign) continue;
+      while (k < symbols.length && symbols[k].line <= row.line) stack.push(k++);
+      while (
+        stack.length &&
+        (symbols[stack[stack.length - 1]].end ?? 0) < row.line
+      )
+        stack.pop();
+      if (!stack.length) continue;
+      const hit = results[stack[stack.length - 1]];
+      if (!hit.count++) hit.offset = row.offset;
+      if (!hit.sample && row.text.trim()) hit.sample = row.text.trim();
+    }
+    return results;
+  }
+  const added = collect(current, "+"),
+    removed = collect(base, "-");
+  const used = new Set<number>(),
+    pairs = new Map<number, number>();
+  // Match exact overloads first, then changed signatures with the same name.
+  for (const field of ["signature", "name"] as const) {
+    const pool = new Map<string, number[]>();
+    for (let i = base.length - 1; i >= 0; i--) {
+      if (used.has(i)) continue;
+      const key = base[i][field];
+      if (!pool.has(key)) pool.set(key, []);
+      pool.get(key)!.push(i);
+    }
+    current.forEach((s, i) => {
+      if (pairs.has(i)) return;
+      const old = pool.get(s[field])?.pop();
+      if (old !== undefined) {
+        pairs.set(i, old);
+        used.add(old);
+      }
+    });
+  }
+  function entry(k: number, old: number) {
+    const plus = added[k],
+      minus = removed[old];
+    const a = plus?.count ?? 0,
+      d = minus?.count ?? 0;
+    return {
+      k,
+      symbol: k < 0 ? base[old] : current[k],
+      added: a,
+      removed: d,
+      offset: minus?.offset,
+      volume: a + d,
+      sample: plus?.sample
+        ? "+ " + plus.sample
+        : minus?.sample
+          ? "− " + minus.sample
+          : "",
+    };
+  }
+  return [
+    ...current.map((_, k) => entry(k, pairs.get(k) ?? -1)),
+    ...base.flatMap((_, i) =>
+      !used.has(i) && removed[i].count ? [entry(-1, i)] : [],
+    ),
+  ].sort((a, b) => b.volume - a.volume || a.symbol.line - b.symbol.line);
+}

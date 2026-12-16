@@ -1057,3 +1057,69 @@ aside .file {
 .summary small {
   font: bold 18px monospace;
 }
+.flowList {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 16px;
+  background: #0e151f;
+}
+.flowList input {
+  width: 100%;
+  position: sticky;
+  top: 0;
+  background: #172333;
+  border: 1px solid #40536a;
+  padding: 10px;
+  border-radius: 8px;
+  color: white;
+}
+.flowList h3 {
+  font-size: 13px;
+  color: #99b2cd;
+  margin: 18px 0 8px;
+}
+.flowEntry {
+  display: block;
+  width: 100%;
+  margin-bottom: 8px;
+  padding: 12px 14px;
+  text-align: left;
+  background: #182332;
+  border: 1px solid #314156;
+  border-radius: 9px;
+}
+.flowEntry.edited {
+  border-left: 3px solid var(--mint);
+}
+.flowEntry:hover {
+  background: #21344b;
+}
+.flowEntry div {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.flowEntry div > b,
+.flowEntry code {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.flowEntry .stepStats {
+  margin-left: auto;
+  white-space: nowrap;
+}
+.flowEntry code {
+  display: block;
+  color: #9eb3ce;
+  margin-top: 7px;
+  font: 12px monospace;
+  padding: 3px;
+}
+.flowEntry .add {
+  color: #81ecc9;
+}
+.flowEntry .del {
+  color: #ffabb2;
+}

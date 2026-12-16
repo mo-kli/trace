@@ -248,3 +248,51 @@ test("zoom partitions preserve every file and directed cross-group links", () =>
     nodes = nodes.flatMap((n) => (n.children.length ? n.children : [n]));
   }
 });
+
+import { functionEdits } from "../src/graph.ts";
+test("flow overview attributes nested and deleted lines once on their own side", () => {
+  const fn = (name, line, end) => ({
+    name,
+    line,
+    end,
+    signature: name + "()",
+    kind: "Function",
+  });
+  const file = {
+    status: "Modified",
+    before: [fn("outer", 1, 5), fn("inner", 2, 3), fn("gone", 6, 7)],
+    symbols: [fn("outer", 1, 4), fn("inner", 2, 3)],
+  };
+  const entries = functionEdits(
+    file,
+    "@@ -1,7 +1,4 @@\n outer\n inner\n-old\n+new\n-log\n return\n-gone\n-return",
+  );
+  assert.deepEqual(
+    entries.map((e) => [e.symbol.name, e.added, e.removed, e.k]),
+    [
+      ["inner", 1, 1, 1],
+      ["gone", 0, 2, -1],
+      ["outer", 0, 1, 0],
+    ],
+  );
+  assert.equal(entries[0].sample, "+ new");
+});
+test("flow overview matches C++ overloads by signature before name", () => {
+  const fn = (arg, line) => ({
+    name: "run",
+    line,
+    end: line,
+    signature: "void run(" + arg + ")",
+    kind: "Function",
+  });
+  const entries = functionEdits(
+    {
+      status: "Modified",
+      before: [fn("int", 1), fn("float", 2)],
+      symbols: [fn("float", 1)],
+    },
+    "@@ -1,2 +1 @@\n-void run(int){}\n void run(float){}",
+  );
+  assert.equal(entries[0].k, -1);
+  assert.equal(entries[1].volume, 0);
+});

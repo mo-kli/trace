@@ -16,7 +16,7 @@ import {
 import "@xyflow/react/dist/style.css";
 import { neighborhood, connections, refCode } from "./graph";
 import { Overview, Delta } from "./Overview";
-import { changedLines, flowChanges } from "./graph";
+import { changedLines, flowChanges, functionEdits } from "./graph";
 import dagre from "dagre";
 import {
   GitBranch,
@@ -103,18 +103,40 @@ function FunctionFlow({
   leave: () => void;
 }) {
   const functions = file.symbols.filter((s) => s.kind === "Function");
-  const [k, pick] = useState(
-    Math.max(
-      0,
-      functions.reduce((idx, s, j) => (s.line <= line ? j : idx), 0),
-    ),
+  const [k, pick] = useState(-1);
+  const [query, filter] = useState("");
+  const [patch, setPatch] = useState<string>();
+  useEffect(() => {
+    const abort = new AbortController();
+    fetch("/file/" + id, { signal: abort.signal })
+      .then((r) => r.json())
+      .then((data) => setPatch(data.patch))
+      .catch(() => {
+        if (!abort.signal.aborted) setPatch("Patch unavailable");
+      });
+    return () => abort.abort();
+  }, [id]);
+  const entries = useMemo(
+    () => functionEdits(file, patch ?? ""),
+    [file, patch],
   );
+  const edited = entries.filter((e) => e.volume);
+  const visible = entries.filter((e) =>
+    e.symbol.signature.toLowerCase().includes(query.trim().toLowerCase()),
+  );
+  function inspect(i: number) {
+    setCursor(-1);
+    set(undefined);
+    pick(i);
+    if (i >= 0) go(functions[i].line);
+  }
   const [cursor, setCursor] = useState(-1);
   const [data, set] = useState<Chart | null>();
   const flow = useReactFlow();
   useEffect(() => {
     const abort = new AbortController();
     set(undefined);
+    if (k < 0) return;
     fetch("/flow/" + id + "/" + k, { signal: abort.signal })
       .then((r) => r.json())
       .then(set)
@@ -228,21 +250,43 @@ function FunctionFlow({
           <ArrowLeft />
           Graph
         </button>
-        <select
-          aria-label="Function"
-          style={{ maxWidth: "65%" }}
-          value={k}
-          onChange={(e) => {
-            setCursor(-1);
-            pick(+e.target.value);
-          }}
-        >
-          {functions.map((s, i) => (
-            <option key={i} value={i}>
-              {s.name} · L{s.line}
-            </option>
-          ))}
-        </select>
+        {k < 0 ? (
+          <>
+            <b>Flows · {basename(file)}</b>
+            <div className="grow" />
+            <small>
+              {patch === undefined
+                ? "Reading diff…"
+                : patch.startsWith("Patch unavailable")
+                  ? "Patch unavailable"
+                  : edited.length + " edited / " + entries.length}
+            </small>
+          </>
+        ) : (
+          <>
+            <button className="mode" onClick={() => inspect(-1)}>
+              All flows
+            </button>
+            <b>
+              {functions[k].name} · L{functions[k].line}
+            </b>
+            {edited.filter((e) => e.k >= 0 && e.k !== k).length > 0 && (
+              <button
+                className="mode"
+                onClick={() => {
+                  const order = edited.filter((e) => e.k >= 0);
+                  inspect(
+                    order[
+                      (order.findIndex((e) => e.k === k) + 1) % order.length
+                    ].k,
+                  );
+                }}
+              >
+                Next edited flow →
+              </button>
+            )}
+          </>
+        )}
         {graph &&
           (graph.changes.length ? (
             <button
@@ -278,47 +322,104 @@ function FunctionFlow({
             </small>
           ))}
       </header>
-      <div className="canvas">
-        {graph ? (
-          <ReactFlow
-            key={k}
-            {...graph}
-            edgeTypes={edgeTypes}
-            fitView
-            fitViewOptions={{ maxZoom: 1.15 }}
-            nodesDraggable={false}
-            nodesConnectable={false}
-            minZoom={0.05}
-            onNodeClick={(_, n) => {
-              const l = data!.steps[+n.id].line;
-              if (l) go(l);
-            }}
+      {k < 0 ? (
+        <div className="flowList">
+          <input
+            type="search"
+            aria-label="Filter flows"
+            placeholder="Filter by function or signature"
+            value={query}
+            onChange={(e) => filter(e.target.value)}
           />
-        ) : (
-          <p>
-            {data === undefined
-              ? "Tracing function…"
-              : data?.error || "Flow unavailable"}
-          </p>
-        )}
-        <div className="legend">
-          Approximate flow · Select a step to inspect source
+          {!visible.length && <p>No matching flows</p>}
+          {visible.map(
+            ({ k: i, symbol, volume, added, removed, sample, offset }, j) => (
+              <div key={i + "-" + symbol.line}>
+                {(j === 0 || !!volume !== !!visible[j - 1].volume) && (
+                  <h3>
+                    {volume
+                      ? "Edited flows"
+                      : (!patch && file.stats) ||
+                          patch?.startsWith("Patch unavailable")
+                        ? "Functions"
+                        : "No mapped edits"}
+                  </h3>
+                )}
+                <button
+                  className={"flowEntry " + (volume ? "edited" : "")}
+                  title={symbol.signature}
+                  onClick={() => (i < 0 ? go(-offset) : inspect(i))}
+                >
+                  <div>
+                    <b>{symbol.name}</b>{" "}
+                    <small>
+                      {i < 0
+                        ? "Removed · Diff"
+                        : file.status === "Deleted"
+                          ? "Deleted file"
+                          : "L" + symbol.line}
+                    </small>
+                    {volume > 0 && (
+                      <strong className="stepStats">
+                        <span>+{added}</span> <b>−{removed}</b>
+                      </strong>
+                    )}
+                  </div>
+                  <code>{symbol.signature}</code>
+                  {sample && (
+                    <code className={added ? "add" : "del"}>{sample}</code>
+                  )}
+                  {line >= symbol.line &&
+                    line <= (symbol.end ?? 0) &&
+                    i >= 0 && <small>Current source location</small>}
+                </button>
+              </div>
+            ),
+          )}
         </div>
-        <div className="tools">
-          <button title="Zoom out" onClick={() => flow.zoomOut()}>
-            <Minus />
-          </button>
-          <button title="Zoom in" onClick={() => flow.zoomIn()}>
-            <Plus />
-          </button>
-          <button
-            title="Fit flow"
-            onClick={() => flow.fitView({ maxZoom: 1.15 })}
-          >
-            <Maximize />
-          </button>
+      ) : (
+        <div className="canvas">
+          {graph ? (
+            <ReactFlow
+              key={k}
+              {...graph}
+              edgeTypes={edgeTypes}
+              fitView
+              fitViewOptions={{ maxZoom: 1.15 }}
+              nodesDraggable={false}
+              nodesConnectable={false}
+              minZoom={0.05}
+              onNodeClick={(_, n) => {
+                const l = data!.steps[+n.id].line;
+                if (l) go(l);
+              }}
+            />
+          ) : (
+            <p>
+              {data === undefined
+                ? "Tracing function…"
+                : data?.error || "Flow unavailable"}
+            </p>
+          )}
+          <div className="legend">
+            Approximate flow · Select a step to inspect source
+          </div>
+          <div className="tools">
+            <button title="Zoom out" onClick={() => flow.zoomOut()}>
+              <Minus />
+            </button>
+            <button title="Zoom in" onClick={() => flow.zoomIn()}>
+              <Plus />
+            </button>
+            <button
+              title="Fit flow"
+              onClick={() => flow.fitView({ maxZoom: 1.15 })}
+            >
+              <Maximize />
+            </button>
+          </div>
         </div>
-      </div>
+      )}
     </section>
   );
 }
@@ -1311,7 +1412,7 @@ function App({ review }: { review: Review }) {
                 line={line}
                 go={(l) => {
                   jump(l);
-                  mode(true);
+                  mode(l > 0);
                 }}
                 leave={() => trace(false)}
               />
@@ -1431,7 +1532,7 @@ function App({ review }: { review: Review }) {
             <button className={src ? "chosen" : ""} onClick={() => mode(true)}>
               Source
             </button>
-            {f.symbols.some((s) => s.kind === "Function") && (
+            {[...f.symbols, ...f.before].some((s) => s.kind === "Function") && (
               <button
                 className={tracing ? "chosen" : ""}
                 onClick={() => {
