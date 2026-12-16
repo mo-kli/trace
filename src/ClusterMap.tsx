@@ -19,6 +19,11 @@ import { FileInfo, index, basename } from "./model";
 
 export type Cluster = { members: number[]; number: number };
 type Props = {
+  feature?: {
+    title: (i: number) => string;
+    tools: React.ReactNode;
+    shared: (i: number) => boolean;
+  };
   cluster: Cluster;
   files: FileInfo[];
   links: ReturnType<typeof index>;
@@ -48,7 +53,7 @@ export function ClusterMap(props: Props) {
     links,
   } = props;
   const input = useMemo(
-    () => ({ members, files, links }),
+    () => ({ members, files, links, compact: !!props.feature }),
     [members, files, links],
   );
   const { ready, queue } = useClusterScene(input);
@@ -59,7 +64,9 @@ export function ClusterMap(props: Props) {
           <button className="mode" onClick={props.overview}>
             Overview
           </button>
-          <span role="status">Mapping {members.length} files…</span>
+          <span role="status">
+            Mapping {members.length} {props.feature ? "units" : "files"}…
+          </span>
         </header>
       </section>
     );
@@ -74,6 +81,7 @@ export function ClusterMap(props: Props) {
 }
 
 function Scene({
+  feature,
   layout,
   partition,
   queue,
@@ -242,7 +250,10 @@ function Scene({
         <path
           d={path}
           fill="none"
-          stroke={near ? "#62dcb7" : "#7597bb"}
+          strokeDasharray={feature && label === "context" ? "5 4" : undefined}
+          stroke={
+            near ? "#62dcb7" : feature?.shared(b.hub) ? "#ffcd70" : "#7597bb"
+          }
           vectorEffect="non-scaling-stroke"
           strokeWidth={weight(count) + (near ? 0.85 : 0)}
           markerEnd={near ? "url(#activeArrow)" : "url(#arrow)"}
@@ -270,34 +281,53 @@ function Scene({
   return (
     <section>
       <header className="graphBar">
-        <Network />
-        <button className="mode" onClick={overview}>
-          Overview
-        </button>
-        <b>
-          Cluster {cluster.number} · {members.length} files
-        </b>
-        <div className="grow" />
-        <button className="mode" onClick={() => fit()}>
-          Fit cluster
-        </button>
-        <button className="mode" onClick={() => locate(select)}>
-          Locate file
-        </button>
-        <button
-          className="mode"
-          title="Isolate up to 12 nearby files"
-          onClick={() => focus(select)}
-        >
-          Focus
-        </button>
+        {feature ? (
+          <>
+            {feature.tools}
+            <button className="mode" onClick={() => fit()}>
+              Fit
+            </button>
+            <button
+              className="mode"
+              disabled={select < 0}
+              onClick={() => locate(select)}
+            >
+              Locate
+            </button>
+          </>
+        ) : (
+          <>
+            <Network />
+            <button className="mode" onClick={overview}>
+              Overview
+            </button>
+            <b>
+              Cluster {cluster.number} · {members.length} files
+            </b>
+            <div className="grow" />
+            <button className="mode" onClick={() => fit()}>
+              Fit cluster
+            </button>
+            <button className="mode" onClick={() => locate(select)}>
+              Locate file
+            </button>
+            <button
+              className="mode"
+              title="Isolate up to 12 nearby files"
+              onClick={() => focus(select)}
+            >
+              Focus
+            </button>
+          </>
+        )}
       </header>
       <div className="canvas clusterMap">
         <ReactFlow
           nodes={[]}
           edges={[]}
           onInit={async () => {
-            if (camera.initial) await flow.setViewport(camera.initial);
+            if (camera.initial && !feature)
+              await flow.setViewport(camera.initial);
             else await fit(0);
             setFitted(true);
           }}
@@ -393,10 +423,15 @@ function Scene({
                     onMouseLeave={() => pointer.hover(null)}
                     onClick={open}
                   >
-                    {!group && zoom >= 0.5 && detail < 0.5 ? (
-                      <button className="travelName">{basename(f)}</button>
+                    {feature && !group && zoom >= 0.5 ? (
+                      card(i, detail, show)
+                    ) : !group && zoom >= 0.5 && detail < 0.5 ? (
+                      <button className="travelName">
+                        {feature?.title(i) ?? basename(f)}
+                      </button>
                     ) : group || zoom < 0.85 || detail < 0.85 ? (
                       <Summary
+                        unit={feature?.title(i)}
                         f={f}
                         count={b.files.length}
                         stats={stats.get(b)!}
@@ -420,12 +455,15 @@ function Scene({
               <>
                 {basename(files[hover])} ·{" "}
                 {active.files.length > 1
-                  ? active.files.length + " files"
+                  ? active.files.length + (feature ? " units" : " files")
                   : hovered.mix[0][0]}{" "}
                 · <em>+{hovered.add}</em> <i>−{hovered.del}</i>
               </>
             ) : (
-              nodes.length + " nodes · " + members.length + " files"
+              nodes.length +
+              " nodes · " +
+              members.length +
+              (feature ? " units" : " files")
             )}{" "}
             · Key {keyOpen ? "−" : "+"}
           </button>

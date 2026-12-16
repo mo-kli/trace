@@ -3,6 +3,7 @@ import { summarize } from "./visual";
 import type { FileInfo, index } from "./model";
 
 export type Input = {
+  compact?: boolean;
   members: number[];
   files: FileInfo[];
   links: ReturnType<typeof index>;
@@ -10,12 +11,47 @@ export type Input = {
 export const threshold = (b: Branch) =>
   Math.min(0.5, 390 / Math.min(b.width, b.height * 2));
 
-export function buildScene({ members, files, links }: Input) {
-  const { width, height, points, blocks, cellW, cellH } = clusterLayout(
-    members,
-    links,
-    files,
+function compactLayout(members: number[], links: Input["links"]) {
+  const order = [...members].sort(
+    (a, b) =>
+      Number(links[b].some((e) => e.from === b)) -
+      Number(links[a].some((e) => e.from === a)),
   );
+  const split = Math.ceil(order.length / 2),
+    cellW = 264,
+    cellH = 164;
+  const points = new Map<number, { x: number; y: number }>();
+  const blocks = order.map((hub, i) => {
+    const x = (i < split ? 0.5 : 1.5) * cellW,
+      y =
+        ((i % split) + 0.5 + (i >= split && order.length % 2 ? 0.5 : 0)) *
+        cellH;
+    points.set(hub, { x, y });
+    return {
+      hub,
+      files: [hub],
+      children: [],
+      x,
+      y,
+      width: cellW,
+      height: cellH,
+      degree: links[hub].length,
+    };
+  });
+  return {
+    blocks,
+    points,
+    cellW,
+    cellH,
+    width: cellW * Math.min(2, order.length),
+    height: cellH * split,
+  };
+}
+export function buildScene({ members, files, links, compact }: Input) {
+  const { width, height, points, blocks, cellW, cellH } =
+    compact && members.length <= 8
+      ? compactLayout(members, links)
+      : clusterLayout(members, links, files);
   const routes = connections(new Set(members), links);
   const cuts = new Set([0]);
   const stats = new Map<Branch, ReturnType<typeof summarize>>();

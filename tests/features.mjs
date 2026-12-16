@@ -174,3 +174,27 @@ test("MCP graph shares exact references, respects hidden tests and retains conte
   assert.equal(a.support[1], b.support[1]);
   assert.equal(b.anchor.question, 1);
 });
+import { featureMap } from "../src/featureMap.ts";
+test("feature map preserves chains and shared target identity", () => {
+  const [a, b, c] = ["a", "b", "c"].map((name, i) => ({
+    name,
+    file: i,
+    add: 1,
+    del: 0,
+  }));
+  const map = featureMap(
+    [
+      { anchor: a, support: [b, c], edited: new Set([b]) },
+      { anchor: b, support: [c], edited: new Set() },
+    ],
+    [{ path: "a" }, { path: "b" }, { path: "c" }],
+  );
+  assert.equal(map.units.length, 3);
+  assert.deepEqual(
+    map.links[1].map((e) => [e.from, e.to]),
+    [
+      [0, 1],
+      [1, 2],
+    ],
+  );
+});

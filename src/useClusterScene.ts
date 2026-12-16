@@ -55,7 +55,12 @@ export function useClusterScene(input: Input) {
         };
         links[i] = input.links[i];
       }
-      worker.postMessage({ members: input.members, files, links });
+      worker.postMessage({
+        members: input.members,
+        files,
+        links,
+        compact: input.compact,
+      });
     } catch {
       fallback();
     }

@@ -1,11 +1,10 @@
 /// <reference types="vite/client" />
-import { useRef, useEffect, useMemo, useState } from "react";
-import { ReactFlow, useReactFlow, ViewportPortal } from "@xyflow/react";
+import { useEffect, useMemo, useState } from "react";
+import { ClusterMap } from "./ClusterMap";
+import { featureMap } from "./featureMap";
 import WorkerFactory from "./features.worker?worker&inline";
 import { displayName, type Feature, type Unit } from "./features";
 import type { FileInfo } from "./model";
-import { ZoomBar } from "./GraphUI";
-import { useCamera } from "./camera";
 
 const cache = new WeakMap<number[], Feature[]>();
 import { questionGraph } from "./questionGraph";
@@ -32,9 +31,6 @@ export function Features(props: Props) {
   const [point, pointAt] = useState<Unit>();
   const [progress, report] = useState(0);
   const { query, page, update } = props;
-  const camera = useCamera(),
-    flow = useReactFlow();
-  const [zoom, scale] = useState(camera.initial?.zoom ?? 1);
   useEffect(() => {
     if (baseRows) return;
     let worker: Worker;
@@ -74,8 +70,13 @@ export function Features(props: Props) {
       for (const u of row.support) counts.set(u, (counts.get(u) ?? 0) + 1);
     return counts;
   }, [rows]);
+  const [term, apply] = useState(query);
+  useEffect(() => {
+    const t = setTimeout(() => apply(query), 180);
+    return () => clearTimeout(t);
+  }, [query]);
   const filtered = useMemo(() => {
-    const q = query.toLowerCase().trim();
+    const q = term.toLowerCase().trim();
     return (rows ?? []).filter(
       (r) =>
         !q ||
@@ -85,46 +86,18 @@ export function Features(props: Props) {
             .includes(q),
         ),
     );
-  }, [rows, files, query]);
-  const anchors = filtered.slice(page * 6, page * 6 + 6);
-  const targets = [...new Set(anchors.flatMap((r) => r.support))];
-  const left = new Map<Unit, number>(),
-    right = new Map<Unit, number>();
-  let y = 0;
-  for (const { anchor, support } of anchors) {
-    const start = y;
-    for (const u of support)
-      if (!right.has(u)) {
-        right.set(u, y);
-        y += 108;
-      }
-    if (y === start) y += 108;
-    left.set(anchor, (start + y - 108) / 2);
+  }, [rows, files, term]);
+  const map = useMemo(() => featureMap(filtered, files), [filtered, files]);
+  const [hot, highlight] = useState<number | null>(null);
+  function pick(i: number) {
+    const u = map.units[i];
+    if (u.question !== undefined) focus(u.question);
+    else go(u.file, u.offset, overlay ? u.line : 0);
   }
-  const width = targets.length ? 524 : 222;
-  function reset(fit = false) {
-    const el = document.querySelector(".featureCanvas")!;
-    if (!el) return;
-    const z = Math.min(
-      1,
-      (el.clientWidth - 24) / width,
-      fit ? (el.clientHeight - 80) / Math.max(y, 1) : 1,
-    );
-    flow.setViewport({
-      x: (el.clientWidth - width * z) / 2,
-      y: 14,
-      zoom: Math.max(0.03, z),
-    });
-  }
-  const last = useRef({ page, query });
-  useEffect(() => {
-    if (rows && (page !== last.current.page || query !== last.current.query))
-      reset();
-    last.current = { page, query };
-  }, [page, query, rows]);
-  function changePage(n: number) {
-    update(query, n);
-  }
+  const selected = map.units.findIndex(
+    (u) =>
+      u.file === select && (overlay ? u.line === line : u.offset === -line),
+  );
   function card(u: Unit, top: number, x: number) {
     const shared = count.get(u) ?? 0;
     const k = u.question;
@@ -138,7 +111,7 @@ export function Features(props: Props) {
           style={{ top, left: x }}
           onMouseEnter={() => pointAt(u)}
           onMouseLeave={() => pointAt(undefined)}
-          onClick={() => focus(k)}
+
           title={u.name + " · " + u.sample}
         >
           <small>
@@ -172,7 +145,6 @@ export function Features(props: Props) {
           pointAt(undefined);
           setHover(null);
         }}
-        onClick={() => go(u.file, u.offset, overlay ? u.line : 0)}
       >
         <small>
           {shared > 1 ? "Shared ×" + shared + " · " : ""}
@@ -187,43 +159,47 @@ export function Features(props: Props) {
       </button>
     );
   }
-  return (
-    <section>
-      <header className="graphBar">
-        <button className="mode" onClick={leave}>
-          ← Graph
-        </button>
-        {proposal && (
-          <button
-            className="mode"
-            aria-pressed={overlay}
-            onClick={() => props.switchOverlay(!overlay)}
-          >
-            {overlay ? "Inferred links" : "MCP checks"}
-          </button>
-        )}
-        <input
-          aria-label="Filter features"
-          placeholder="Symbol or path"
-          value={query}
-          onChange={(e) => {
-            update(e.target.value, 0);
-          }}
-        />
-        <button disabled={!page} onClick={() => changePage(page - 1)}>
-          ‹
-        </button>
-        {filtered.length
-          ? page * 6 + 1 + "–" + Math.min(page * 6 + 6, filtered.length)
-          : 0}{" "}
-        / {filtered.length}
+  const tools = (
+    <>
+      {" "}
+      <button className="mode" onClick={leave}>
+        ← Graph
+      </button>
+      {proposal && (
         <button
-          disabled={(page + 1) * 6 >= filtered.length}
-          onClick={() => changePage(page + 1)}
+          className="mode"
+          aria-pressed={overlay}
+          onClick={() => props.switchOverlay(!overlay)}
         >
-          ›
+          {overlay ? "Inferred links" : "MCP checks"}
         </button>
-      </header>
+      )}
+      <input
+        aria-label="Filter features"
+        placeholder="Symbol or path"
+        value={query}
+        onChange={(e) => {
+          update(e.target.value, 0);
+        }}
+      />
+    </>
+  );
+  if (!rows || !filtered.length)
+    return (
+      <section>
+        <header className="graphBar">{tools}</header>
+        <p>
+          {rows
+            ? "No matching changes. Check search and hidden tests."
+            : progress < 0
+              ? "Could not load changes. Reopen Features to retry."
+              : "Reading changes · " + progress + " / " + changes.length}
+        </p>
+      </section>
+    );
+  return (
+    <section className="featureGraph">
+      <header className="graphBar">{tools}</header>
       {overlay && active !== undefined && proposal?.[active] && (
         <div className="questionPanel">
           <strong>{proposal[active].title}</strong>
@@ -234,78 +210,32 @@ export function Features(props: Props) {
           <button onClick={() => focus(undefined)}>Close</button>
         </div>
       )}
-      {rows && !filtered.length && (
-        <p>No matching changes. Check search and hidden tests.</p>
-      )}
-      {!rows ? (
-        <p>
-          {progress < 0
-            ? "Could not load changes. Reopen Features to retry."
-            : "Reading changes · " + progress + " / " + changes.length}
-        </p>
-      ) : (
-        <div className="canvas featureCanvas">
-          <ReactFlow
-            nodes={[]}
-            edges={[]}
-            minZoom={0.03}
-            maxZoom={3.2}
-            onInit={() => {
-              if (camera.initial) flow.setViewport(camera.initial);
-              else reset();
-            }}
-            onMove={(_, v) => {
-              camera.save(v);
-              scale(v.zoom);
-            }}
-          >
-            <ViewportPortal>
-              <div className="atlas" style={{ width, height: y }}>
-                <svg style={{ width, height: y, position: "absolute" }}>
-                  {anchors.flatMap(({ anchor, support, edited }) =>
-                    support.map((u) => {
-                      const a = left.get(anchor)! + 48,
-                        b = right.get(u)! + 48;
-                      return (
-                        <path
-                          key={a + "-" + b}
-                          d={`M222 ${a} C265 ${a},259 ${b},302 ${b}`}
-                          fill="none"
-                          stroke={
-                            (
-                              point
-                                ? point === anchor || point === u
-                                : hover === anchor.file || hover === u.file
-                            )
-                              ? "#fff"
-                              : count.get(u)! > 1
-                                ? "#ffcd70"
-                                : "#57d7bf"
-                          }
-                          strokeDasharray={edited.has(u) ? undefined : "5 4"}
-                          strokeWidth={edited.has(u) ? 2.5 : 1.5}
-                        />
-                      );
-                    }),
-                  )}
-                </svg>
-                {[...left].map(([u, top]) => card(u, top, 0))}
-                {[...right].map(([u, top]) => card(u, top, 302))}
-              </div>
-            </ViewportPortal>
-          </ReactFlow>
-          <div className="tools">
-            <button onClick={() => reset(true)}>Fit</button>
-            <ZoomBar zoom={zoom} />
-            <button onClick={() => reset()}>Reset</button>
-          </div>
-          <div className="legend">
-            {overlay
-              ? "MCP proposal · Gold indicates shared references"
-              : "Solid · edited lines　Dashed · context　Gold · shared"}
-          </div>
-        </div>
-      )}
+      <ClusterMap
+        files={map.nodes}
+        cluster={map.cluster}
+        links={map.links}
+        feature={{
+          tools: <small>{map.units.length} units · Gold = shared</small>,
+          title: (i) => displayName(map.units[i]),
+          shared: (i) => (count.get(map.units[i]) ?? 0) > 1,
+        }}
+        select={selected}
+        hover={
+          hot !== null && map.units[hot]
+            ? hot
+            : hover === null
+              ? null
+              : map.units.findIndex((u) => u.file === hover)
+        }
+        setHover={(i) => {
+          highlight(i);
+          setHover(i === null ? null : (map.units[i]?.file ?? null));
+        }}
+        choose={pick}
+        focus={pick}
+        overview={leave}
+        card={(i) => card(map.units[i], 0, 0)}
+      />
     </section>
   );
 }

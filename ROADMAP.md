@@ -25,3 +25,4 @@ Scope-aware Features matching verified against equal method and field names, Pyt
 MCP graph implemented. Verified export → MCP propose_groups → browser import, shared target navigation, synchronized question completion, independent file marks and switching back to inferred links. 46 frontend and 7 Rust tests passed.
 Architecture now requires import/include evidence for call edges and groups connections by directory pair. Chromium verified an imported drive() and excluded unrelated vendor compile() and group() matches.
 Groups defaults to at most eight batches and no more than the comparison commit count (minimum one). Detailed mode and stack export retain access to finer splits. Verified a single default batch on 401 files.
+Features now uses a single multi-hop graph, compact small scenes and the shared cluster worker for larger maps. Verified 401 units collapsed into eight groups and MCP question navigation.

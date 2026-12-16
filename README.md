@@ -185,9 +185,9 @@ Ask the agent to inspect the referenced hunks, combine checks only when the inte
 
 ### Explore changes below file level
 
-Select **Features** in the review header. Trace reads the visible changes on demand in a browser worker. Search by symbol or path, page through six starting points at a time, and select any card to highlight its first added line or first removal in Diff. The graph stays open. Use Fit to see the current page.
+Select **Features** in the review header. Trace reads the visible changes on demand in a browser worker. Search by symbol or path, zoom into connected groups, and select any card to highlight its first added line or first removal in Diff. The graph stays open. Use Fit to see the current page.
 
-Changed functions and hunks on the left connect to changed fields and functions on the right. Solid lines indicate a name found in an edited line, including removals. Dashed lines come from the surrounding function body. Gold marks shared targets and the count includes matches on other pages. Unlinked edits remain accessible.
+Each changed unit appears once in a multi-hop graph. Large groups expand on zoom. Solid lines indicate a name found in an edited line, including removals. Dashed lines come from the surrounding function body. Gold marks shared targets and the count includes matches on other pages. Unlinked edits remain accessible.
 
 These are lexical hints, not resolved call paths. Trace uses indexed Python and C++ function spans, simple field patterns including ROS messages and config keys, and fallback Git hunks. Repeated names within a scope can be combined and ambiguous destinations are skipped. The Features view is computed independently of MCP proposals and Git stack membership.
 

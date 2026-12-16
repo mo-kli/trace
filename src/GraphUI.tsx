@@ -56,11 +56,13 @@ export function TypeMark({ kind, group }: { kind: Family; group?: string }) {
   );
 }
 export function SummaryCard({
+  unit,
   f,
   count,
   stats,
   tiny,
 }: {
+  unit?: string;
   f: FileInfo;
   count: number;
   stats: ReturnType<typeof summarize>;
@@ -91,16 +93,19 @@ export function SummaryCard({
       {count > 1 ? (
         <>
           <div className="hubHeading">
-            {!tiny && <strong>{basename(f)}</strong>}
+            {!tiny && <strong>{unit ?? basename(f)}</strong>}
             <b>
               {count}
-              {!tiny && " files"}
+              {!tiny && (unit ? " units" : " files")}
             </b>
           </div>
           <div className="hubMix">
             {shown.map(([key, n]) => (
               <div key={key}>
-                <TypeMark kind={key} group={n + " of " + count + " files"} />
+                <TypeMark
+                  kind={key}
+                  group={n + " of " + count + (unit ? " units" : " files")}
+                />
                 <b>{n}</b>
               </div>
             ))}
@@ -110,7 +115,7 @@ export function SummaryCard({
       ) : (
         <div className="summaryTitle">
           <TypeMark kind={mix[0][0]} />
-          {!tiny && <strong>{basename(f)}</strong>}
+          {!tiny && <strong>{unit ?? basename(f)}</strong>}
         </div>
       )}
       {!tiny && (

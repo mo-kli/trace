@@ -1673,3 +1673,4 @@ dialog.studio{width:min(1120px,96vw);height:min(850px,90vh);padding:0;overflow:h
 .edgeRow button small{margin-top:5px}
 .blankState{margin:auto;padding:40px;color:#b1c6de}
 .upload{cursor:pointer;color:#a9c8f4;padding:8px}.items .groupFile{padding:12px;border-top:var(--border)}.groupFile small{margin-top:5px}
+.featureGraph>section{min-height:0}.featureGraph .featureNode{position:relative;height:134px;justify-content:center;gap:8px}.featureGraph .featureNode code{white-space:pre-wrap;overflow-wrap:anywhere;max-height:40px}
