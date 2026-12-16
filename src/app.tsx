@@ -1716,9 +1716,9 @@ function App({ review }: { review: Review }) {
           review={review}
           links={allLinks}
           done={done}
-          open={(i) => {
+          open={(i, line) => {
             if (tests.has(i)) setHideTests(false);
-            focusFile(i);
+            focusFile(i, line);
           }}
         />
         <Architecture

@@ -130,3 +130,54 @@ export function plan(review: Review, groups: number[][], links: Link[][]) {
   }
   return { base, head, layers: layers.filter((l) => l.paths.length) };
 }
+
+// Review questions can overlap. They never assign ownership of a Git path.
+export type ReviewQuestion = {
+  title: string;
+  check: string;
+  items: { id: number; line: number }[];
+};
+export function readProposal(raw: string, review: Review): ReviewQuestion[] {
+  const data = JSON.parse(raw);
+  if (data?.base !== review.base || data?.head !== review.head)
+    throw Error("Proposal belongs to a different revision.");
+  if (!Array.isArray(data.groups) || !data.groups.length)
+    throw Error("Expected review groups.");
+  const paths = new Map(review.files.map((f, i) => [f.path, i]));
+  const seen = new Set<number>();
+  const result: ReviewQuestion[] = data.groups.map(
+    (g: {
+      title: string;
+      check: string;
+      items: { path: string; line?: number }[];
+    }) => {
+      if (
+        typeof g.title !== "string" ||
+        !g.title.trim() ||
+        typeof g.check !== "string" ||
+        !Array.isArray(g.items) ||
+        !g.items.length
+      )
+        throw Error("Invalid question or empty group.");
+      const items = g.items.map(({ path, line = 0 }) => {
+        const id = paths.get(path);
+        if (id === undefined || !Number.isSafeInteger(line) || line < 0)
+          throw Error("Unknown path or invalid line: " + path);
+        seen.add(id);
+        return { id, line };
+      });
+      return { title: g.title, check: g.check, items };
+    },
+  );
+  const remaining = review.files.flatMap((f, id) =>
+    f.stats && !seen.has(id) ? [{ id, line: 0 }] : [],
+  );
+  if (remaining.length)
+    result.push({
+      title: "Other changed files",
+      check:
+        "Outside the proposal. Line references do not imply full file coverage.",
+      items: remaining,
+    });
+  return result;
+}

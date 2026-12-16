@@ -18,3 +18,4 @@ Stack refinement verified with a 401-file Chromium export. 12 local layers repro
 Step 9 verified over stdio with the Python MCP client. All three tools responded and the CLI preview combined notes with procedural evidence. No live GitHub publication was exercised. Run python3 tests/stack.py, node --test tests/*.mjs and cargo test --locked for local regressions.
 
 Follow-up opportunities include preserving the internal Flow step, drawing added and removed edges directly on the canvas, richer grouping controls, TypeScript support and testing gh publication in a disposable repository.
+Follow-up complete. MCP propose_groups supports overlapping checks and partial coverage. Browser import verified with two questions on different lines in app.tsx and a diff hunk jump.

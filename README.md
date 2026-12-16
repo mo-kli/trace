@@ -170,3 +170,9 @@ python3 /path/to/trace_stack.py trace-stack.json --notes trace-stack.notes.json
 ```
 
 The helper checks the notes against the base, head and ordered layer paths. Git, gh and the browser work independently of MCP.
+
+### Review questions can overlap
+
+For an agent-assisted review, export the stack as an initial set of hints. Ask your coding agent to inspect the actual Git diff in its checkout, use stack_summary and review_layer for context, then call propose_groups once with all proposed questions. Each group has a title, a check explaining what to verify and items containing a path and optional 1-based head line. Use 0 for the diff. The same file can appear in multiple checks. No independent commit or complete partition is required.
+
+In Groups, load the resulting trace-stack.groups.json. For example, a controller file could appear under both “Are all velocities in m/s?” and “Does the watchdog stop motion on stale data?” Each check has independent session progress. Unassigned changed files remain visible. A reference to a line does not certify coverage of the file. Switch back to Git groups to export a strict stack. Proposals never modify stack membership or file review marks.

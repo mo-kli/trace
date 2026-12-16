@@ -37,3 +37,29 @@ test("many sibling callers of a shared provider form a bounded stack", () => {
   assert.deepEqual(groups[0], [0]);
   assert.equal(new Set(groups.flat()).size, 98);
 });
+import { readProposal } from "../src/groups.ts";
+test("review questions overlap and leave unassigned work visible", () => {
+  const review = {
+    base: "b",
+    head: "h",
+    files: ["one", "two"].map((path) => ({ path, stats: ["1", "1"] })),
+  };
+  const data = {
+    base: "b",
+    head: "h",
+    groups: [1, 4].map((line) => ({
+      title: "check",
+      check: "why",
+      items: [{ path: "one", line }],
+    })),
+  };
+  const read = () => readProposal(JSON.stringify(data), review);
+  assert.deepEqual(
+    read().map((g) => g.items[0].line),
+    [1, 4, 0],
+  );
+  data.groups[0].items[0].path = "unknown";
+  assert.throws(read);
+  data.head = "wrong";
+  assert.throws(read);
+});

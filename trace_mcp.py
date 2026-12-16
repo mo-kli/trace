@@ -4,6 +4,7 @@ from pathlib import Path
 import sys
 from mcp.server.fastmcp import FastMCP
 from trace_stack import draft
+from pydantic import BaseModel, Field
 
 server = FastMCP("Trace review")
 plan = {}
@@ -47,6 +48,39 @@ def enrich_layer(number: int, title: str, summary: str, risks: str, verification
                                   "paths": [l["paths"] for l in plan["layers"]],
                                   "notes": notes}, indent=2))
     return "Draft saved locally. No PR was published."
+
+
+class ReviewItem(BaseModel):
+    path: str
+    line: int = Field(default=0, ge=0)
+
+
+class Question(BaseModel):
+    title: str = Field(min_length=1)
+    check: str = Field(min_length=1)
+    items: list[ReviewItem] = Field(min_length=1)
+
+
+@server.tool()
+def propose_groups(groups: list[Question]) -> str:
+    """Propose logical review questions, independent of commit boundaries.
+    Use shared paths across checks, optional 1-based head lines or 0 for diff.
+    Partial coverage is welcome. Save all questions in a single call.
+    """
+    if not groups:
+        raise ValueError("Provide at least one review question")
+    allowed = {f["path"] for layer in plan["layers"] for f in layer.get("evidence", [])}
+    allowed.update(e["path"] for layer in plan["layers"] for f in layer.get("evidence", [])
+                   for e in f.get("related", []))
+    allowed.update(p for layer in plan["layers"] for p in layer["paths"])
+    for group in groups:
+        for item in group.items:
+            if item.path not in allowed:
+                raise ValueError("Unknown path in proposal: "+item.path)
+    target = source.with_suffix(".groups.json")
+    target.write_text(json.dumps({"base": plan["base"], "head": plan["head"],
+                                  "groups": [g.model_dump() for g in groups]}, indent=2))
+    return f"Load {target.name} in Trace Groups. No stack or review marks changed."
 
 
 if __name__ == "__main__":
