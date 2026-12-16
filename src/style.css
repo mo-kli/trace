@@ -1674,3 +1674,29 @@ dialog.studio{width:min(1120px,96vw);height:min(850px,90vh);padding:0;overflow:h
 .blankState{margin:auto;padding:40px;color:#b1c6de}
 .upload{cursor:pointer;color:#a9c8f4;padding:8px}.items .groupFile{padding:12px;border-top:var(--border)}.groupFile small{margin-top:5px}
 .featureGraph>section{min-height:0}.featureGraph .featureNode{position:relative;height:134px;justify-content:center;gap:8px}.featureGraph .featureNode code{white-space:pre-wrap;overflow-wrap:anywhere;max-height:40px}
+.picker header label{font-size:13px;font-weight:400;display:flex;gap:6px;align-items:center;color:#b9c9de}
+.picker header .review{color:#092725;font-weight:650}
+.picker header svg,.picker .options svg,.picker .sides svg{flex:none;color:var(--mint)}
+.picker .sides{display:grid;grid-template-columns:1fr 1fr;gap:36px;padding:15px 20px;position:relative;background:#141e2c}
+.sides>div{border:1px solid #354256;min-width:0;padding:6px 10px;border-radius:10px;background:#0e151f}
+.sides .editing{border-color:var(--mint);background:#122628}
+.sides button{width:100%;text-align:left}
+.sides button b,.sides button span,.options button b,.options button small,.previewPath{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sides button span{font-size:12px;color:#afc0d8}
+.sides button code,.options button code{margin-left:auto;font-size:12px;white-space:nowrap}
+.sides>button{position:absolute;width:auto;left:50%;top:50%;transform:translate(-50%,-50%)}
+.pickBody{display:grid;grid-template-columns:64% 36%;min-height:0;flex:1}
+.pickBody>div{overflow:auto;padding:12px}
+.pickBody button{width:100%;text-align:left;padding:10px 12px;overflow-wrap:anywhere}
+.pickBody .bar button{width:auto}
+.options button span{min-width:0}
+.options button small{margin-top:4px}
+.pickBody .peek{padding:22px;border-left:var(--border);background:#141e2a;overflow-wrap:anywhere}
+.peek h3{margin:8px 0}
+.peek h4{margin-bottom:5px}
+.peek>small{letter-spacing:1px}
+.picker [role=alert]{padding:10px 22px;background:#49252d;color:#ffc6cc;overflow-wrap:anywhere}
+.diffMeter{height:6px;display:flex;margin:14px 0;border-radius:6px;overflow:hidden;background:#354256}
+.diffMeter em{background:var(--mint)}.diffMeter i{background:#ff8997}
+.previewPath{padding:6px 0;font:12px monospace;color:#c3d4e8}
+@media(max-width:760px){.pickBody{grid-template-columns:1fr}.picker .sides{gap:24px;padding:10px}.sides code{display:none}.pickBody .peek{max-height:180px}}

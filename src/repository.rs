@@ -13,25 +13,48 @@ pub struct Index {
     pub modules: BTreeMap<String, Value>,
     locations: Vec<Location>,
 }
+#[derive(Clone)]
+pub struct Store {
+    pub root: PathBuf,
+    pub dir: PathBuf,
+    pub other: Option<PathBuf>,
+}
+impl Store {
+    pub fn git(&self) -> Command {
+        let mut c = Command::new("git");
+        c.current_dir(&self.root)
+            .env("GIT_NO_LAZY_FETCH", "1")
+            .env("GIT_OPTIONAL_LOCKS", "0")
+            .env_remove("GIT_INDEX_FILE")
+            .arg("--literal-pathspecs");
+        if let Some(other) = &self.other {
+            c.env(
+                "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+                serde_json::to_string(&other.join("objects")).unwrap(),
+            );
+        }
+        c
+    }
+}
 struct Location {
-    dir: PathBuf,
+    dir: Store,
     base: String,
     head: String,
     path: String,
     oid: String,
 }
-fn command(dir: &Path) -> Command {
-    let mut c = Command::new("git");
+fn command(dir: &Store) -> Command {
+    let mut c = dir.git();
     // A deinitialized module can have a missing core.worktree. Only read objects.
     c.arg("--literal-pathspecs")
         .arg("--git-dir")
-        .arg(dir)
+        .arg(&dir.dir)
         .arg("--work-tree=.")
         .env("GIT_NO_LAZY_FETCH", "1")
         .env_remove("GIT_INDEX_FILE");
     c
 }
-fn read(dir: &Path, a: &[&str]) -> Result<String, String> {
+fn read(dir: &Store, a: &[&str]) -> Result<String, String> {
     let r = command(dir)
         .args(a)
         .stdin(Stdio::null())
@@ -42,7 +65,7 @@ fn read(dir: &Path, a: &[&str]) -> Result<String, String> {
     }
     Ok(String::from_utf8_lossy(&r.stdout).into_owned())
 }
-fn tree(dir: &Path, id: &str) -> Result<Tree, String> {
+fn tree(dir: &Store, id: &str) -> Result<Tree, String> {
     let mut t = Tree::default();
     for s in read(dir, &["ls-tree", "-rz", id])?.split_terminator('\0') {
         let Some((meta, path)) = s.split_once('\t') else {
@@ -59,7 +82,7 @@ fn tree(dir: &Path, id: &str) -> Result<Tree, String> {
     }
     Ok(t)
 }
-fn names(dir: &Path, rev: &str) -> HashMap<String, String> {
+fn names(dir: &Store, rev: &str) -> HashMap<String, String> {
     read(
         dir,
         &[
@@ -91,11 +114,11 @@ fn safe(s: &str) -> bool {
             .components()
             .all(|c| matches!(c, Component::Normal(_)))
 }
-fn candidates(dir: &Path, full: &str, names: &[&str]) -> Vec<PathBuf> {
+fn candidates(dir: &Store, full: &str, names: &[&str]) -> Vec<PathBuf> {
     let mut dirs = vec![];
     if safe(full) {
-        if let Ok(p) = Path::new(full).canonicalize() {
-            if p.starts_with(env::current_dir().unwrap()) {
+        if let Ok(p) = dir.root.join(full).canonicalize() {
+            if p.starts_with(&dir.root) {
                 let dot = p.join(".git");
                 if let Ok(g) = read(
                     dir,
@@ -108,7 +131,7 @@ fn candidates(dir: &Path, full: &str, names: &[&str]) -> Vec<PathBuf> {
     }
     for name in names {
         if safe(name) {
-            let p = dir.join("modules").join(name);
+            let p = dir.dir.join("modules").join(name);
             if p.is_dir() && !dirs.contains(&p) {
                 dirs.push(p)
             }
@@ -117,19 +140,14 @@ fn candidates(dir: &Path, full: &str, names: &[&str]) -> Vec<PathBuf> {
     dirs
 }
 impl Index {
-    pub fn build(base: &str, head: &str) -> Self {
+    pub fn build(dir: &Store, base: &str, head: &str) -> Result<Self, String> {
         let mut index = Self {
             files: vec![],
             locations: vec![],
             modules: BTreeMap::new(),
         };
-        let dir = PathBuf::from(
-            git(&["rev-parse", "--path-format=absolute", "--git-common-dir"]).trim_end(),
-        );
-        index
-            .scan(&dir, "", Some(base), Some(head), 0, &topic_pattern())
-            .expect("Cannot index repository");
-        index
+        index.scan(dir, "", Some(base), Some(head), 0, &topic_pattern())?;
+        Ok(index)
     }
     pub fn content(&self, i: usize) -> Value {
         let l = &self.locations[i];
@@ -165,7 +183,7 @@ impl Index {
     }
     fn scan(
         &mut self,
-        dir: &Path,
+        dir: &Store,
         prefix: &str,
         a: Option<&str>,
         b: Option<&str>,
@@ -290,7 +308,7 @@ impl Index {
             });
             self.files.push(data);
             self.locations.push(Location {
-                dir: dir.into(),
+                dir: dir.clone(),
                 path: path.clone(),
                 base: base.into(),
                 head: head.into(),
@@ -323,6 +341,18 @@ impl Index {
                     path,
                 ],
             ) {
+                let alt = dir.other.as_ref().and_then(|d| {
+                    [before.get(path).unwrap_or(path), path]
+                        .into_iter()
+                        .filter(|n| safe(n))
+                        .map(|n| d.join("modules").join(n))
+                        .find(|p| p.is_dir())
+                });
+                let sub = Store {
+                    root: dir.root.clone(),
+                    dir: sub,
+                    other: alt,
+                };
                 if self
                     .scan(&sub, &format!("{full}/"), from, to, depth + 1, ros)
                     .is_ok()

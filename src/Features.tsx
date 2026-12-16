@@ -1,4 +1,5 @@
 /// <reference types="vite/client" />
+import { api } from "./session";
 import { useEffect, useMemo, useState } from "react";
 import { ClusterMap } from "./ClusterMap";
 import { featureMap } from "./featureMap";
@@ -44,7 +45,7 @@ export function Features(props: Props) {
       };
       worker.onerror = () => report(-1);
       worker.postMessage({
-        base: location.origin,
+        base: location.origin + api,
         files: changes.map((i) => {
           const { path, status, symbols, before } = files[i];
           return [i, { path, status, symbols, before }];

@@ -25,9 +25,22 @@ Open http://127.0.0.1:4173 and stop the process with Ctrl+C. Set TRACE_PORT to u
 3. Double-click PathPlanner to reveal its methods. Choose update to jump to source, then follow margin() in Connections.
 4. Switch to Diff, mark the file reviewed and reload. Progress is stored in this browser for the exact revision pair.
 
+## Choose a local comparison
+
+Run `trace --browse` from any directory and open the printed loopback address. In an existing review, click the repository name in the top bar. The folders belong to the computer running Trace. Use trusted local checkouts only.
+
+1. Click the folder beneath Base. Navigate one directory at a time, or paste a local path and choose **Use repository**. Same repository applies that root to both sides. Turn it off to choose another checkout for Compare.
+2. Select a base branch, local remote-tracking ref, tag or commit. Tree browses the selected revision. Commits follows its history. Enter a commit ID or revision such as `HEAD~3` in the search field and press Enter to resolve it directly.
+3. Compare shows file counts and added/removed text lines for the current page. Hover or focus a candidate to preview changed paths. Choose Direct for tip-to-tip or Merge base for changes since the common ancestor.
+4. Open review replaces the active comparison on this Trace server. Reload any other tabs. Run additional servers on separate ports for concurrent comparisons.
+
+Click an initialized submodule in the side pane to browse its own refs and use Parent repository to go back. Root reviews expand the committed pins automatically. Git previews count a changed submodule pin as one path, so expanded review totals can differ. The picker reads committed objects only, including objects in a second local clone via Git alternates. It does not fetch, switch branches or stage files. Stack creation still requires both commits to be available in the checkout running the stack helper.
+
+Architecture groups inferred links by directory pair. Cross-file calls need import or include evidence. Focus with Context enabled also shows weaker name matches labeled Possible. Groups shows at most eight batches by default, bounded by the comparison commit count with a minimum of one. Select Detailed for smaller dependency groups. Export uses the selected granularity, including hidden tests.
+
 ## Review a real branch or GitHub PR
 
-Run the binary from anywhere inside a local checkout. Use two dots for a direct comparison, three for a merge-base comparison. Without arguments Trace compares HEAD^ to HEAD. It ignores uncommitted changes. Restart to pick up new commits.
+Run the binary from anywhere inside a local checkout. Use two dots for a direct comparison, three for a merge-base comparison. Without arguments Trace compares HEAD^ to HEAD. It ignores uncommitted changes. Reopen the repository picker to select newer commits.
 
 ```sh
 cd /path/to/your/repository

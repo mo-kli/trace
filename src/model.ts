@@ -28,6 +28,8 @@ export type Review = {
   files: FileInfo[];
   title: string;
   repo: string;
+  root?: string;
+  baseRoot?: string;
   commits?: number;
   range: string;
   base: string;
@@ -48,7 +50,7 @@ export const kind = (f: FileInfo) =>
         : /\.(hpp|cpp|cc|cxx|h)$/.test(f.path)
           ? "C++ module"
           : "File";
-export function index(files: FileInfo[]) {
+export function index(files: FileInfo[], possible = false) {
   const links: { from: number; to: number; label: string }[] = [];
   const seen = new Set<string>();
   function link(from: number, to: number, label: string) {
@@ -83,7 +85,15 @@ export function index(files: FileInfo[]) {
     if (f.status === "Deleted") return;
     for (const [c] of f.calls) {
       const j = symbols.get(c);
-      if (j != null && j >= 0 && imports.has(i + ":" + j)) link(i, j, c + "()");
+      if (j != null && j >= 0) {
+        if (imports.has(i + ":" + j)) link(i, j, c + "()");
+        else if (
+          possible &&
+          !msg(files[j]) &&
+          /\.py$/.test(files[j].path) === /\.py$/.test(f.path)
+        )
+          link(i, j, "Possible · " + c + "()");
+      }
     }
     for (const [role, type, topic] of f.topics) {
       const j = symbols.get(type);

@@ -9,16 +9,8 @@ use std::{
 };
 use tiny_http::{Header, Response, Server};
 use tree_sitter::{Node, Parser};
-fn git(a: &[&str]) -> String {
-    let r = Command::new("git")
-        .arg("--literal-pathspecs")
-        .args(a)
-        .output()
-        .expect("Install Git");
-    assert!(r.status.success(), "{}", String::from_utf8_lossy(&r.stderr));
-    String::from_utf8_lossy(&r.stdout).into_owned()
-}
 mod flow;
+mod picker;
 mod repository;
 mod signals;
 fn topic_pattern() -> Regex {
@@ -191,39 +183,25 @@ fn analyze_blob(path: &str, s: &str, ros: &Regex, compare: bool) -> Value {
 fn main() {
     let args: Vec<_> = env::args().skip(1).filter(|a| a != "review").collect();
     let range = args.first().map(String::as_str).unwrap_or("HEAD^..HEAD");
-    let (a, b) = range
-        .split_once("...")
-        .or_else(|| range.split_once(".."))
-        .expect("Use trace review main...HEAD");
-    let resolve = |r: &str| {
-        git(&[
-            "rev-parse",
-            "--verify",
-            "--end-of-options",
-            &format!("{r}^{{commit}}"),
-        ])
-        .trim()
-        .to_owned()
+    let mut active = if range == "--browse" {
+        None
+    } else {
+        match picker::initial(range) {
+            Ok(r) => Some(r),
+            Err(e) => {
+                eprintln!("{e}");
+                None
+            }
+        }
     };
-    let mut base = resolve(a);
-    let head = resolve(b);
-    if range.contains("...") {
-        base = git(&["merge-base", &base, &head]).trim().into()
-    }
-    env::set_current_dir(git(&["rev-parse", "--show-toplevel"]).trim_end()).unwrap();
-    let index = repository::Index::build(&base, &head);
-    let commits = git(&["rev-list", "--count", &format!("{base}..{head}")])
-        .trim()
-        .parse::<usize>()
-        .unwrap_or(1);
-    let info=json!({"commits":commits,"repo":env::current_dir().unwrap().file_name().unwrap().to_string_lossy(),"title":git(&["log","-1","--format=%s",&head]).trim(),"base":base,"head":head,"range":range,"files":index.files,"modules":index.modules}).to_string();
+    let mut session = 0u64;
     let addr = format!(
         "127.0.0.1:{}",
         env::var("TRACE_PORT").unwrap_or("4173".into())
     );
     let server = Server::http(&addr).expect("Could not bind TRACE_PORT");
     println!("Trace ready at http://{addr}");
-    for req in server.incoming_requests() {
+    for mut req in server.incoming_requests() {
         if !req.headers().iter().any(|h| {
             h.field.equiv("Host")
                 && (h.value.as_str() == addr
@@ -232,53 +210,106 @@ fn main() {
             let _ = req.respond(Response::empty(403));
             continue;
         }
-        let (mime, body) = match req.url() {
+        let url = req.url().to_string();
+        let (mime, body) = match url.as_str() {
+            "/picker" => {
+                if req.method() != &tiny_http::Method::Post
+                    || !req
+                        .headers()
+                        .iter()
+                        .any(|h| h.field.equiv("X-Trace") && h.value.as_str() == "picker")
+                    || !req.headers().iter().any(|h| {
+                        h.field.equiv("Origin")
+                            && (h.value.as_str() == format!("http://{addr}")
+                                || h.value.as_str()
+                                    == format!("http://{}", addr.replace("127.0.0.1", "localhost")))
+                    })
+                {
+                    let _ = req.respond(Response::empty(403));
+                    continue;
+                }
+                let result = serde_json::from_reader::<_, Value>(req.as_reader().take(65536))
+                    .map_err(|e| e.to_string())
+                    .and_then(|p| {
+                        if p["op"] == "open" {
+                            let next = picker::build(&p)?;
+                            active = Some(next);
+                            session += 1;
+                            Ok(json!({"ok":true}))
+                        } else {
+                            picker::request(&p)
+                        }
+                    });
+                (
+                    "application/json",
+                    result.unwrap_or_else(|e| json!({"error":e})).to_string(),
+                )
+            }
             "/" => ("text/html", include_str!("../dist/index.html").to_string()),
             "/app.js" => (
                 "text/javascript",
                 include_str!("../dist/app.js").to_string(),
             ),
             "/style.css" => ("text/css", include_str!("../dist/style.css").to_string()),
-            "/review" => ("application/json", info.clone()),
-            url if url.starts_with("/flow/") => {
-                let Some((i, k)) = url[6..]
-                    .split_once('/')
-                    .and_then(|(i, k)| Some((i.parse::<usize>().ok()?, k.parse::<usize>().ok()?)))
-                    .filter(|(i, _)| *i < index.files.len())
-                else {
+            "/review" => (
+                "application/json",
+                active
+                    .as_ref()
+                    .map(|r| format!("{{\"session\":{session},{}", &r.info[1..]))
+                    .unwrap_or_else(|| "null".into()),
+            ),
+            path => {
+                let Some(review) = &active else {
                     let _ = req.respond(Response::empty(404));
                     continue;
                 };
-                let data = index.content(i);
-                let code = data["source"].as_str().unwrap_or("");
-                let mut value = if code.len() <= 2_000_000 {
-                    flow::diagram(
-                        code,
-                        index.files[i]["path"].as_str().unwrap().ends_with(".py"),
-                        k,
-                    )
-                } else {
-                    Value::Null
-                };
-                if value.is_object() {
-                    value["patch"] = data["patch"].clone()
+                let index = &review.index;
+                let path = path.strip_prefix(&format!("/r/{session}")).unwrap_or(path);
+                match path {
+                    url if url.starts_with("/flow/") => {
+                        let Some((i, k)) = url[6..]
+                            .split_once('/')
+                            .and_then(|(i, k)| {
+                                Some((i.parse::<usize>().ok()?, k.parse::<usize>().ok()?))
+                            })
+                            .filter(|(i, _)| *i < index.files.len())
+                        else {
+                            let _ = req.respond(Response::empty(404));
+                            continue;
+                        };
+                        let data = index.content(i);
+                        let code = data["source"].as_str().unwrap_or("");
+                        let mut value = if code.len() <= 2_000_000 {
+                            flow::diagram(
+                                code,
+                                index.files[i]["path"].as_str().unwrap().ends_with(".py"),
+                                k,
+                            )
+                        } else {
+                            Value::Null
+                        };
+                        if value.is_object() {
+                            value["patch"] = data["patch"].clone()
+                        }
+                        ("application/json", value.to_string())
+                    }
+                    url => {
+                        let Some(i) = url
+                            .strip_prefix("/file/")
+                            .and_then(|i| i.parse::<usize>().ok())
+                            .filter(|i| *i < index.files.len())
+                        else {
+                            let _ = req.respond(Response::empty(404));
+                            continue;
+                        };
+                        ("application/json", index.content(i).to_string())
+                    }
                 }
-                ("application/json", value.to_string())
-            }
-            url => {
-                let Some(i) = url
-                    .strip_prefix("/file/")
-                    .and_then(|i| i.parse::<usize>().ok())
-                    .filter(|i| *i < index.files.len())
-                else {
-                    let _ = req.respond(Response::empty(404));
-                    continue;
-                };
-                ("application/json", index.content(i).to_string())
             }
         };
         let _ = req.respond(
             Response::from_string(body)
+                .with_header(Header::from_bytes("X-Frame-Options", "DENY").unwrap())
                 .with_header(
                     Header::from_bytes("Content-Type", format!("{mime}; charset=utf-8")).unwrap(),
                 )

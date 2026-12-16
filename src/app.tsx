@@ -1,3 +1,5 @@
+import { Picker } from "./Picker";
+import { api, setSession } from "./session";
 import type { ReviewQuestion } from "./groups";
 import { Features } from "./Features";
 import { Checkpoint } from "./Checkpoint";
@@ -126,7 +128,7 @@ function FunctionFlow({
   const [patch, setPatch] = useState<string>();
   useEffect(() => {
     const abort = new AbortController();
-    fetch("/file/" + id, { signal: abort.signal })
+    fetch(api + "/file/" + id, { signal: abort.signal })
       .then((r) => r.json())
       .then((data) => setPatch(data.patch))
       .catch(() => {
@@ -155,7 +157,7 @@ function FunctionFlow({
     const abort = new AbortController();
     set(undefined);
     if (k < 0) return;
-    fetch("/flow/" + id + "/" + k, { signal: abort.signal })
+    fetch(api + "/flow/" + id + "/" + k, { signal: abort.signal })
       .then((r) => r.json())
       .then(set)
       .catch(() => {
@@ -463,7 +465,7 @@ function Preview({
       ([entry]) => {
         if (!entry.isIntersecting) return;
         observer.disconnect();
-        fetch("/file/" + id, { signal: controller.signal })
+        fetch(api + "/file/" + id, { signal: controller.signal })
           .then((r) => r.json())
           .then((data) => {
             if (controller.signal.aborted) return;
@@ -992,7 +994,7 @@ function Code({
     [scroll, move] = useState(0);
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    fetch("/file/" + id)
+    fetch(api + "/file/" + id)
       .then((r) => r.json())
       .then(set);
   }, [id]);
@@ -1288,10 +1290,21 @@ function App({ review }: { review: Review }) {
   const scoped = overview ? null : cluster;
   const scope = scoped?.members ?? changes;
   const members = useMemo(() => new Set(scope), [scope]);
+  const focusLinks = useMemo(() => {
+    if (!context || overview || current) return links;
+    const expanded = index(files, true);
+    return hideTests
+      ? expanded.map((list) =>
+          list.filter((e) => !tests.has(e.from) && !tests.has(e.to)),
+        )
+      : expanded;
+  }, [context, overview, current, links, files, hideTests, tests]);
   const ids = useMemo(
     () =>
-      current ? members : neighborhood(files, links, focus, depth, context),
-    [files, links, focus, depth, context, current, members],
+      current
+        ? members
+        : neighborhood(files, focusLinks, focus, depth, context),
+    [files, focusLinks, focus, depth, context, current, members],
   );
   const key = "paths:" + base + head;
   const [done, mark] = useState<number[]>(() => {
@@ -1728,10 +1741,7 @@ function App({ review }: { review: Review }) {
           <GitBranch />
           Trace
         </div>
-        <div className="repo">
-          <Folder />
-          {repo}
-        </div>
+        <Picker review={review} />
         <span className="range">
           <GitPullRequest />
           {range}
@@ -2016,7 +2026,7 @@ function App({ review }: { review: Review }) {
                     canOverview={!!changes.length}
                     {...{
                       files,
-                      links,
+                      links: focusLinks,
                       ids,
                       select: sel,
                       open,
@@ -2276,12 +2286,16 @@ function App({ review }: { review: Review }) {
 }
 fetch("/review")
   .then((r) => r.json())
-  .then((review) =>
+  .then((review) => {
+    setSession(review?.session);
     createRoot(document.querySelector("#root")!).render(
-      review.files.length ? (
+      !review ? (
+        <Picker />
+      ) : review.files.length ? (
         <App review={review} />
       ) : (
         <>
+          <Picker review={review} />
           <p>No files available.</p>
           {Object.entries((review as Review).modules).map(([path, m]) => (
             <p key={path}>
@@ -2293,5 +2307,5 @@ fetch("/review")
           ))}
         </>
       ),
-    ),
-  );
+    );
+  });
