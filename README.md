@@ -44,6 +44,17 @@ git fetch origin refs/pull/184/head
 
 Trace resolves the revisions once and reads trees and blobs directly with Git. Indexing uses git cat-file --batch. The patch comes from git diff with external diff drivers and text conversion disabled. Renames currently appear as deletion and addition. Use trusted local repositories. The read-only server binds to loopback and exposes both revisions to local clients. Do not forward its port publicly.
 
+## Submodules
+
+Run the same review command from the parent repository. Trace compares the exact commits pinned by each side, recursively. A **Submodule** badge and short commit IDs distinguish a module folder in the sidebar. Expand it to review individual files, or switch **Changed files** to **All files** to browse unchanged dependencies. Search, graph links and review marks use paths relative to the parent repository.
+
+- Added and removed modules compare against an empty tree. A pin update with identical file contents shows the folder and commit IDs without manufacturing a file diff.
+- Trace uses local Git objects, including retained module stores after deinitialization. It does not check out the pinned commits or modify your worktrees. Local edits and the currently checked-out module branch are ignored.
+- An **Unavailable** folder means Trace could not read the pinned trees. Missing content is excluded from counts and analysis. On a fresh trusted checkout, initialize with `git submodule update --init --recursive` before starting Trace. That Git command changes module checkouts. For an existing checkout, fetch missing revisions in the affected submodule and restart Trace. Shallow clones may need additional history.
+- Module paths are matched literally. Moves appear as removal and addition. Each module needs both relevant revisions in one local object store. Nesting is limited to 32 levels.
+
+After building with `cargo build --locked`, run `python3 tests/submodules.py` for local integration tests. To include browser checks, install Playwright for Python and set `TRACE_BROWSER_TEST` to a Chromium executable path.
+
 ## Navigation
 
 - Drag to pan, scroll to zoom, or use the canvas controls. The hop selector changes neighborhood depth. Expand selected extends the neighborhood. Zoom past 117% to see symbols.

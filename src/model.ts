@@ -14,6 +14,10 @@ export type FileInfo = {
   topics: [string, string, string, number][];
 };
 export type Review = {
+  modules: Record<
+    string,
+    { base: string | null; head: string | null; available: boolean }
+  >;
   files: FileInfo[];
   title: string;
   repo: string;

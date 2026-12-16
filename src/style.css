@@ -563,3 +563,48 @@ p {
     padding-top: 0;
   }
 }
+aside {
+  width: clamp(258px, 21vw, 370px);
+}
+aside .folder {
+  width: 100%;
+  text-align: left;
+  color: #c2cfe0;
+  gap: 6px;
+  padding: 8px;
+  font-size: 13px;
+}
+aside .directory {
+  min-width: 195px;
+}
+aside .children {
+  margin-left: 15px;
+  border-left: var(--border);
+}
+aside .file {
+  padding-left: 12px;
+  min-width: 178px;
+  gap: 6px;
+}
+.moduleTag {
+  font-size: 10px;
+  font-weight: 550;
+  color: #c8a9ff;
+  background: #352950;
+  border-radius: 4px;
+  padding: 3px 5px;
+}
+.moduleTag.warning {
+  color: #ffcb83;
+  background: #493220;
+}
+.pins {
+  font: 11px monospace;
+  color: #a6b0c1;
+  margin: 0 10px 6px;
+}
+.missing {
+  font-size: 12px;
+  padding: 0 10px;
+  color: #ffcb83;
+}

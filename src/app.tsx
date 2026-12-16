@@ -409,10 +409,11 @@ function App({ review }: { review: Review }) {
     [search, query] = useState<string | null>(null),
     [help, show] = useState(false),
     [history, push] = useState<number[]>([]);
-  const key = base + head;
-  const [done, mark] = useState<number[]>(() =>
-    JSON.parse(localStorage.getItem(key) || "[]"),
-  );
+  const key = "paths:" + base + head;
+  const [done, mark] = useState<number[]>(() => {
+    const paths = new Set(JSON.parse(localStorage.getItem(key) || "[]"));
+    return changes.filter((i) => paths.has(files[i].path));
+  });
   const f = files[sel];
   function open(i: number, l = 0, recenter = false) {
     if (window.innerWidth <= 1000) toggle(false);
@@ -429,7 +430,7 @@ function App({ review }: { review: Review }) {
       ? done.filter((i) => i !== sel)
       : [...done, sel];
     mark(d);
-    localStorage.setItem(key, JSON.stringify(d));
+    localStorage.setItem(key, JSON.stringify(d.map((i) => files[i].path)));
   }
   function back() {
     if (history.length) {
@@ -467,20 +468,115 @@ function App({ review }: { review: Review }) {
     window.addEventListener("keydown", handle);
     return () => window.removeEventListener("keydown", handle);
   });
-  const groups = useMemo(
-    () =>
-      Object.entries(
-        changes.reduce(
-          (g, i) => {
-            const dir = files[i].path.split("/").slice(0, -1).join("/") || ".";
-            (g[dir] ??= []).push(i);
-            return g;
-          },
-          Object.create(null) as Record<string, number[]>,
-        ),
-      ),
-    [changes],
-  );
+  const [allFiles, setAll] = useState(false);
+  const [collapsed, fold] = useState(new Map<string, boolean>());
+  const root = useMemo(() => {
+    type Directory = { dirs: Map<string, Directory>; ids: number[] };
+    const empty = (): Directory => ({ dirs: new Map(), ids: [] });
+    const tree = empty();
+    function directory(parts: string[]) {
+      let d = tree;
+      for (const part of parts) {
+        if (!d.dirs.has(part)) d.dirs.set(part, empty());
+        d = d.dirs.get(part)!;
+      }
+      return d;
+    }
+    for (const [path, m] of Object.entries(review.modules)) {
+      if (allFiles || m.base !== m.head || !m.available)
+        directory(path.split("/"));
+    }
+    files.forEach((file, i) => {
+      if (allFiles || file.stats)
+        directory(file.path.split("/").slice(0, -1)).ids.push(i);
+    });
+    return tree;
+  }, [files, allFiles, review.modules]);
+  function renderTree(dir: typeof root, prefix = ""): React.ReactNode {
+    return (
+      <>
+        {[...dir.dirs]
+          .sort(([a], [b]) => a.localeCompare(b))
+          .map(([name, child]) => {
+            const path = prefix + name;
+            const mod = Object.hasOwn(review.modules, path)
+              ? review.modules[path]
+              : undefined;
+            const expanded = !(
+              collapsed.get(path) ??
+              (allFiles &&
+                files.length > 1000 &&
+                !f.path.startsWith(path + "/"))
+            );
+            const pins = mod
+              ? [
+                  mod.base?.slice(0, 8) ?? "absent",
+                  mod.head?.slice(0, 8) ?? "absent",
+                ].join(" → ")
+              : "";
+            return (
+              <div key={path} className="directory">
+                <button
+                  className="folder"
+                  aria-expanded={expanded}
+                  title={mod ? path + " · " + pins : path}
+                  onClick={() => {
+                    const next = new Map(collapsed);
+                    next.set(path, expanded);
+                    fold(next);
+                  }}
+                >
+                  {expanded ? <ChevronDown /> : <ChevronRight />}
+                  <Folder />
+                  <span className="grow">{name}</span>
+                  {mod && (
+                    <span
+                      className={
+                        mod.available ? "moduleTag" : "moduleTag warning"
+                      }
+                    >
+                      {mod.available ? "Submodule" : "Unavailable"}
+                    </span>
+                  )}
+                </button>
+                {expanded && (
+                  <div className="children">
+                    {mod && (
+                      <div className="pins">
+                        {mod.base === mod.head ? mod.head?.slice(0, 8) : pins}
+                      </div>
+                    )}
+                    {mod && !mod.available && (
+                      <p className="missing">
+                        Initialize this submodule and fetch its pinned commits
+                        locally, then restart Trace.
+                      </p>
+                    )}
+                    {renderTree(child, path + "/")}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        {dir.ids.map((i) => (
+          <button
+            key={i}
+            title={files[i].path}
+            onClick={() => open(i, 0, true)}
+            className={"file " + (sel === i ? "selected" : "")}
+          >
+            {done.includes(i) ? (
+              <CheckCircle2 color="#51d8b8" />
+            ) : (
+              <FileCode2 />
+            )}
+            <span className="grow">{basename(files[i])}</span>
+            {stats(files[i])}
+          </button>
+        ))}
+      </>
+    );
+  }
   const results: { i: number; line: number; label: string }[] = [];
   if (search !== null)
     for (const [i, x] of files.entries()) {
@@ -559,33 +655,19 @@ function App({ review }: { review: Review }) {
         {side && (
           <aside>
             <header>
-              Changed files <span className="badge">{changes.length}</span>
+              <select
+                aria-label="Files to show"
+                value={allFiles ? "all" : "changed"}
+                onChange={(e) => setAll(e.target.value === "all")}
+              >
+                <option value="changed">Changed files</option>
+                <option value="all">All files</option>
+              </select>
+              <span className="badge">
+                {allFiles ? files.length : changes.length}
+              </span>
             </header>
-            {groups.map(([dir, ids]) => (
-              <details open key={dir}>
-                <summary>
-                  <ChevronDown />
-                  <Folder />
-                  {dir}
-                </summary>
-                {ids.map((i) => (
-                  <button
-                    key={i}
-                    title={files[i].path}
-                    onClick={() => open(i, 0, true)}
-                    className={"file " + (sel === i ? "selected" : "")}
-                  >
-                    {done.includes(i) ? (
-                      <CheckCircle2 color="#51d8b8" />
-                    ) : (
-                      <FileCode2 />
-                    )}
-                    <span className="grow">{basename(files[i])}</span>
-                    {stats(files[i])}
-                  </button>
-                ))}
-              </details>
-            ))}
+            {renderTree(root)}
           </aside>
         )}
         {!wide && (
@@ -740,6 +822,20 @@ fetch("/review")
   .then((r) => r.json())
   .then((review) =>
     createRoot(document.querySelector("#root")!).render(
-      review.files.length ? <App review={review} /> : "Empty repository",
+      review.files.length ? (
+        <App review={review} />
+      ) : (
+        <>
+          <p>No files available.</p>
+          {Object.entries((review as Review).modules).map(([path, m]) => (
+            <p key={path}>
+              {path} ·{" "}
+              {m.available
+                ? "Empty submodule"
+                : "Submodule unavailable. Fetch the pinned commits and restart Trace."}
+            </p>
+          ))}
+        </>
+      ),
     ),
   );

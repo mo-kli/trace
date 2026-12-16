@@ -18,15 +18,7 @@ fn git(a: &[&str]) -> String {
     assert!(r.status.success(), "{}", String::from_utf8_lossy(&r.stderr));
     String::from_utf8_lossy(&r.stdout).into_owned()
 }
-fn tree(rev: &str) -> BTreeMap<String, String> {
-    git(&["ls-tree", "-rz", rev])
-        .split_terminator('\0')
-        .filter_map(|s| {
-            let (meta, path) = s.split_once('\t')?;
-            Some((path.to_owned(), meta.split_whitespace().nth(2)?.into()))
-        })
-        .collect()
-}
+mod repository;
 fn topic_pattern() -> Regex {
     Regex::new(r#"create_(publisher|subscription)\s*(?:<\s*([\w:.]+)\s*>\s*\(|\(\s*([\w:.]+)\s*,)\s*["']([^"']+)["']"#).unwrap()
 }
@@ -154,91 +146,8 @@ fn main() {
         base = git(&["merge-base", &base, &head]).trim().into()
     }
     env::set_current_dir(git(&["rev-parse", "--show-toplevel"]).trim_end()).unwrap();
-    let old = tree(&base);
-    let new = tree(&head);
-    let mut paths = old.clone();
-    paths.extend(new.clone());
-    let mut stats = HashMap::new();
-    for row in git(&[
-        "diff",
-        "--no-ext-diff",
-        "--no-textconv",
-        "--no-renames",
-        "--numstat",
-        "-z",
-        &base,
-        &head,
-        "--",
-    ])
-    .split_terminator('\0')
-    {
-        let mut p = row.splitn(3, '\t');
-        let add = p.next().unwrap();
-        let del = p.next().unwrap();
-        stats.insert(p.next().unwrap().to_string(), json!([add, del]));
-    }
-    let ros = topic_pattern();
-    let mut batch = Command::new("git")
-        .args(["cat-file", "--batch"])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()
-        .unwrap();
-    let mut reader = BufReader::new(batch.stdout.take().unwrap());
-    let mut files = vec![];
-    for (path, oid) in &paths {
-        let mut data = json!({"symbols":[],"calls":[],"topics":[]});
-        let mut before = json!([]);
-        if matches!(
-            Path::new(path).extension().and_then(|e| e.to_str()),
-            Some("py" | "cpp" | "cc" | "cxx" | "h" | "hpp" | "msg")
-        ) {
-            for id in std::iter::once(oid).chain(old.get(path).filter(|x| *x != oid)) {
-                writeln!(batch.stdin.as_mut().unwrap(), "{id}").unwrap();
-                let mut line = String::new();
-                reader.read_line(&mut line).unwrap();
-                let Some(size) = line
-                    .split_whitespace()
-                    .nth(2)
-                    .and_then(|x| x.parse::<usize>().ok())
-                else {
-                    continue;
-                };
-                if size > 2_000_000 {
-                    std::io::copy(
-                        &mut reader.by_ref().take(size as u64 + 1),
-                        &mut std::io::sink(),
-                    )
-                    .unwrap();
-                    continue;
-                }
-                let mut buf = vec![0; size + 1];
-                reader.read_exact(&mut buf).unwrap();
-                let info = analyze(path, &String::from_utf8_lossy(&buf[..size]), &ros);
-                if id == oid {
-                    data = info
-                } else {
-                    before = info["symbols"].clone()
-                }
-            }
-        }
-        data["before"] = before;
-        data["path"] = json!(path);
-        data["stats"] = json!(stats.get(path));
-        data["status"] = json!(if !new.contains_key(path) {
-            "Deleted"
-        } else if !old.contains_key(path) {
-            "Added"
-        } else if stats.contains_key(path) {
-            "Modified"
-        } else {
-            "Unchanged"
-        });
-        files.push(data);
-    }
-    drop(batch.stdin.take());
-    batch.wait().unwrap();
-    let info=json!({"repo":env::current_dir().unwrap().file_name().unwrap().to_string_lossy(),"title":git(&["log","-1","--format=%s",&head]).trim(),"base":base,"head":head,"range":range,"files":files}).to_string();
+    let index = repository::Index::build(&base, &head);
+    let info=json!({"repo":env::current_dir().unwrap().file_name().unwrap().to_string_lossy(),"title":git(&["log","-1","--format=%s",&head]).trim(),"base":base,"head":head,"range":range,"files":index.files,"modules":index.modules}).to_string();
     let addr = format!(
         "127.0.0.1:{}",
         env::var("TRACE_PORT").unwrap_or("4173".into())
@@ -263,44 +172,15 @@ fn main() {
             "/style.css" => ("text/css", include_str!("../dist/style.css").to_string()),
             "/review" => ("application/json", info.clone()),
             url => {
-                let Some(file) = url
+                let Some(i) = url
                     .strip_prefix("/file/")
                     .and_then(|i| i.parse::<usize>().ok())
-                    .and_then(|i| files.get(i))
+                    .filter(|i| *i < index.files.len())
                 else {
                     let _ = req.respond(Response::empty(404));
                     continue;
                 };
-                let p = file["path"].as_str().unwrap();
-                let source = if file["stats"][0] == "-" {
-                    "Binary file".into()
-                } else {
-                    match Command::new("git")
-                        .args(["cat-file", "blob", &paths[p]])
-                        .output()
-                    {
-                        Ok(r) if r.status.success() && !r.stdout.contains(&0) => {
-                            String::from_utf8_lossy(&r.stdout).into_owned()
-                        }
-                        _ => "Binary file or unavailable blob".into(),
-                    }
-                };
-                let patch = git(&[
-                    "diff",
-                    "--no-renames",
-                    "--no-color",
-                    "--no-ext-diff",
-                    "--no-textconv",
-                    "-U6",
-                    &base,
-                    &head,
-                    "--",
-                    p,
-                ]);
-                (
-                    "application/json",
-                    json!({"source":source,"patch":patch}).to_string(),
-                )
+                ("application/json", index.content(i).to_string())
             }
         };
         let _ = req.respond(
