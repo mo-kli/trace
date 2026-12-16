@@ -48,3 +48,23 @@ test("test and ROS roles overlap without inflating the file distribution", () =>
     ["ROS node", 1],
   ]);
 });
+import { testPath } from "../src/visual.ts";
+test("test filter matches directory and filename conventions without matching similar names", () => {
+  for (const path of [
+    "modules/navigation/tests/cases.yaml",
+    "test/demo.cpp",
+    "test_route.py",
+    "driver_test.cc",
+    "cost_tests.cpp",
+    "conftest.py",
+    "src/model.test.ts",
+  ])
+    assert.ok(testPath.test(path), path);
+  for (const path of [
+    "contest.py",
+    "src/latest.cpp",
+    "testing_tools/driver.py",
+    "planner.py",
+  ])
+    assert.ok(!testPath.test(path), path);
+});

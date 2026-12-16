@@ -12,7 +12,8 @@ export const palette = {
   Other: "#9fb4ca",
 };
 export type Family = keyof typeof palette;
-const testPath = /(^|\/)(tests?\/|test_)|[_.]test\./i;
+export const testPath =
+  /(^|\/)(tests?\/|tests?_|conftest\.py$|test\.(py|cc|cpp|cxx)$)|[_.]tests?\./i;
 export function family(f: FileInfo): Family {
   const type = fileType(f);
   if (type === "ROS interface") return type;

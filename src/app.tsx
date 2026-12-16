@@ -1,5 +1,5 @@
 import { ZoomBar, SummaryCard, TypeMark } from "./GraphUI";
-import { weight, summarize, family } from "./visual";
+import { weight, summarize, family, testPath } from "./visual";
 import { impact } from "./impact";
 import { ClusterMap, type Cluster } from "./ClusterMap";
 import { priority, hint } from "./priority";
@@ -1176,11 +1176,29 @@ function Interfaces({
 }
 function App({ review }: { review: Review }) {
   const { files, repo, range, base, head } = review;
-  const links = useMemo(() => index(files), [files]);
-  const changes = useMemo(
+  const allLinks = useMemo(() => index(files), [files]);
+  const [hideTests, setHideTests] = useState(false);
+  const tests = useMemo(
+    () => new Set(files.flatMap((f, i) => (testPath.test(f.path) ? [i] : []))),
+    [files],
+  );
+  const allChanges = useMemo(
     () => files.map((f, i) => (f.stats ? i : -1)).filter((i) => i >= 0),
     [files],
   );
+  const filtered = useMemo(
+    () => ({
+      changes: allChanges.filter((i) => !tests.has(i)),
+      links: allLinks.map((edges) =>
+        edges.filter((e) => !tests.has(e.from) && !tests.has(e.to)),
+      ),
+    }),
+    [allChanges, allLinks, tests],
+  );
+  const { changes, links } = hideTests
+    ? filtered
+    : { changes: allChanges, links: allLinks };
+  const emptyReview = hideTests && !changes.length && allChanges.length > 0;
   const initial =
     changes.find((i) => msg(files[i]) && links[i].length) ??
     changes.find((i) => links[i].length) ??
@@ -1213,12 +1231,48 @@ function App({ review }: { review: Review }) {
   const key = "paths:" + base + head;
   const [done, mark] = useState<number[]>(() => {
     const paths = new Set(JSON.parse(localStorage.getItem(key) || "[]"));
-    return changes.filter((i) => paths.has(files[i].path));
+    return allChanges.filter((i) => paths.has(files[i].path));
   });
   const f = files[sel];
   const [flowJump, repeatJump] = useState(0);
   const [tracing, trace] = useState(false);
-  const risks = useMemo(() => impact(files, sel), [files, sel]);
+  const visibleDone = hideTests ? done.filter((i) => !tests.has(i)) : done;
+  const risks = useMemo(
+    () => impact(files, sel).filter((r) => !hideTests || !tests.has(r.file)),
+    [files, sel, hideTests, tests],
+  );
+  function toggleTests() {
+    const hiding = !hideTests;
+    setHideTests(hiding);
+    setHover(null);
+    const next = hiding ? filtered : { changes: allChanges, links: allLinks };
+    let target = sel;
+    if (hiding) {
+      push((h) => h.filter((i) => !tests.has(i)));
+      if (tests.has(sel)) {
+        target =
+          cluster?.members.find((i) => !tests.has(i)) ??
+          next.changes[0] ??
+          files.findIndex((_, i) => !tests.has(i));
+        if (target < 0) target = sel;
+        pick(target);
+        jump(0);
+        mode(false);
+        trace(false);
+      }
+    }
+    if (hiding && tests.has(focus)) center(target);
+    if (cluster) {
+      const { groups } = clusters(next.changes, next.links);
+      const k = groups.findIndex((g) => g.includes(target));
+      setCluster(k < 0 ? null : { members: groups[k], number: k + 1 });
+      if (k < 0) {
+        mapCluster(false);
+        center(target);
+        if (current) setOverview(true);
+      }
+    }
+  }
   function open(i: number, l = 0, recenter = false) {
     if (window.innerWidth <= 1000) toggle(false);
     trace(false);
@@ -1254,7 +1308,7 @@ function App({ review }: { review: Review }) {
     }
   }
   function reviewed() {
-    if (!f.stats) return;
+    if (emptyReview || !f.stats) return;
     const d = done.includes(sel)
       ? done.filter((i) => i !== sel)
       : [...done, sel];
@@ -1340,11 +1394,12 @@ function App({ review }: { review: Review }) {
         directory(path.split("/"));
     }
     files.forEach((file, i) => {
+      if (hideTests && tests.has(i)) return;
       if (allFiles || (file.stats && members.has(i)) || ids.has(i))
         directory(file.path.split("/").slice(0, -1)).ids.push(i);
     });
     return tree;
-  }, [files, allFiles, review.modules, ids, scoped, members]);
+  }, [files, allFiles, review.modules, ids, scoped, members, hideTests, tests]);
   function renderTree(dir: typeof root, prefix = ""): React.ReactNode {
     return (
       <>
@@ -1446,6 +1501,7 @@ function App({ review }: { review: Review }) {
   const results: { i: number; line: number; label: string }[] = [];
   if (search !== null)
     for (const [i, x] of files.entries()) {
+      if (hideTests && tests.has(i)) continue;
       const match = (s: string) =>
         s.toLowerCase().includes(search.toLowerCase());
       if (match(x.path)) results.push({ i, line: 0, label: x.path });
@@ -1514,294 +1570,319 @@ function App({ review }: { review: Review }) {
           </i>
         </small>
         <div className="grow" />
-        <progress max={changes.length || 1} value={done.length} />
-        {done.length} / {changes.length} reviewed
+        <button
+          className="hideTests"
+          role="switch"
+          aria-label="Hide tests"
+          aria-checked={hideTests}
+          onClick={toggleTests}
+          title="Filter test files by path and filename"
+        >
+          <span />
+          Hide tests ({allChanges.length - filtered.changes.length})
+        </button>
+        <progress max={changes.length || 1} value={visibleDone.length} />
+        {visibleDone.length} / {changes.length} reviewed
       </div>
-      <main>
-        {side && (
-          <aside>
-            <header>
-              <select
-                aria-label="Files to show"
-                value={ranked ? "priority" : allFiles ? "all" : "changed"}
-                onChange={(e) => {
-                  rank(e.target.value === "priority");
-                  setAll(e.target.value === "all");
+      {emptyReview ? (
+        <main className="testsOnly">
+          <p>All {allChanges.length} changed files are tests.</p>
+          <button className="mode" onClick={toggleTests}>
+            Show tests
+          </button>
+        </main>
+      ) : (
+        <main>
+          {side && (
+            <aside>
+              <header>
+                <select
+                  aria-label="Files to show"
+                  value={ranked ? "priority" : allFiles ? "all" : "changed"}
+                  onChange={(e) => {
+                    rank(e.target.value === "priority");
+                    setAll(e.target.value === "all");
+                  }}
+                >
+                  <option value="changed">
+                    {scoped ? "Cluster files" : "Review files"}
+                  </option>
+                  <option value="priority">Review first</option>
+                  <option value="all">All files</option>
+                </select>
+                <span className="badge">
+                  {ranked
+                    ? scope.length
+                    : allFiles
+                      ? files.length - (hideTests ? tests.size : 0)
+                      : scope.length +
+                        [...ids].filter((i) => !files[i].stats).length}
+                </span>
+              </header>
+              {ranked ? (
+                <div className="ranking">
+                  <p>Heuristic order · {scope.length} files</p>
+                  {order.map(({ i, reasons, rank }) => (
+                    <button
+                      key={i}
+                      title={files[i].path}
+                      onClick={() => focusFile(i)}
+                      onMouseEnter={() => setHover(i)}
+                      onMouseLeave={() => setHover(null)}
+                      className={
+                        (sel === i ? "selected " : "") +
+                        (hover === i ? "linked " : "") +
+                        "priority p" +
+                        rank
+                      }
+                    >
+                      <span className="refCode">{refCode(i)}</span>
+                      <div className="grow">
+                        <b>{basename(files[i])}</b>
+                        <div>{reasons.join(" · ")}</div>
+                      </div>
+                      {done.includes(i) && <CheckCircle2 />}
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                renderTree(root)
+              )}
+            </aside>
+          )}
+          {!wide && (
+            <ReactFlowProvider
+              key={
+                tracing
+                  ? "flow"
+                  : overview
+                    ? "all"
+                    : current
+                      ? "cluster"
+                      : "local"
+              }
+            >
+              {tracing ? (
+                <FunctionFlow
+                  id={sel}
+                  file={f}
+                  line={line}
+                  go={(l) => {
+                    repeatJump((n) => n + 1);
+                    jump(l);
+                    mode(l > 0);
+                  }}
+                  leave={() => trace(false)}
+                />
+              ) : overview ? (
+                <Overview
+                  files={files}
+                  links={links}
+                  changes={changes}
+                  explore={(members, number, initial) => {
+                    open(initial);
+                    setCluster({ members, number });
+                    mapCluster(true);
+                    setOverview(false);
+                    setAll(false);
+                    rank(false);
+                    fold(new Map());
+                  }}
+                  done={done}
+                  choose={focusFile}
+                  local={focusFile}
+                  select={sel}
+                  hover={hover}
+                  setHover={setHover}
+                />
+              ) : current ? (
+                <ClusterMap
+                  cluster={current}
+                  files={files}
+                  links={links}
+                  select={sel}
+                  hover={hover}
+                  setHover={setHover}
+                  choose={open}
+                  card={(i, z, show) => (
+                    <FileCard i={i} f={files[i]} zoom={z} open={show} />
+                  )}
+                  focus={focusFile}
+                  overview={() => setOverview(true)}
+                />
+              ) : (
+                <Graph
+                  returnCluster={
+                    cluster
+                      ? () => {
+                          mapCluster(true);
+
+                          setAll(false);
+                        }
+                      : undefined
+                  }
+                  overview={() => setOverview(true)}
+                  canOverview={!!changes.length}
+                  {...{
+                    files,
+                    links,
+                    ids,
+                    select: sel,
+                    open,
+                    depth,
+                    setDepth: (n: number) => {
+                      center(sel);
+                      changeDepth(n);
+                    },
+                    context,
+                    toggleContext: () => {
+                      center(sel);
+                      showContext(!context);
+                    },
+                    hover,
+                    setHover,
+                    focusOn: () => {
+                      center(sel);
+                      showContext(true);
+                    },
+                  }}
+                />
+              )}
+            </ReactFlowProvider>
+          )}
+          <article className={wide ? "wide" : ""}>
+            <header className="fileHeader">
+              <button
+                title="Previous file"
+                disabled={!history.length}
+                onClick={back}
+              >
+                <ArrowLeft />
+              </button>
+              <b className="grow" title={f.path}>
+                {f.path}
+              </b>
+              <button title="Expand or restore" onClick={() => expand(!wide)}>
+                {wide ? <Shrink /> : <Expand />}
+              </button>
+            </header>
+            <div className="tabs">
+              <button
+                className={!src ? "chosen" : ""}
+                disabled={!f.stats}
+                onClick={() => {
+                  mode(false);
+                  jump(0);
                 }}
               >
-                <option value="changed">
-                  {scoped ? "Cluster files" : "Review files"}
-                </option>
-                <option value="priority">Review first</option>
-                <option value="all">All files</option>
-              </select>
-              <span className="badge">
-                {ranked
-                  ? scope.length
-                  : allFiles
-                    ? files.length
-                    : scope.length +
-                      [...ids].filter((i) => !files[i].stats).length}
-              </span>
-            </header>
-            {ranked ? (
-              <div className="ranking">
-                <p>Heuristic order · {scope.length} files</p>
-                {order.map(({ i, reasons, rank }) => (
+                Diff
+              </button>
+              <button
+                className={src ? "chosen" : ""}
+                onClick={() => mode(true)}
+              >
+                Source
+              </button>
+              {[...f.symbols, ...f.before].some(
+                (s) => s.kind === "Function",
+              ) && (
+                <button
+                  className={tracing ? "chosen" : ""}
+                  onClick={() => {
+                    trace(!tracing);
+                    expand(false);
+                  }}
+                >
+                  Flow
+                </button>
+              )}
+              <div className="grow" />
+              {f.stats && (
+                <button
+                  className={"review " + (done.includes(sel) ? "done" : "")}
+                  onClick={reviewed}
+                >
+                  <Check />
+                  {done.includes(sel) ? "Reviewed" : "Mark reviewed"}
+                </button>
+              )}
+            </div>
+            {!src && (
+              <Interfaces key={"api" + sel} file={f} go={(l) => open(sel, l)} />
+            )}
+            {!!risks.length && (
+              <details className="risks" open>
+                <summary>Possible incompatible uses ({risks.length})</summary>
+                {risks.map((r, j) => (
                   <button
-                    key={i}
-                    title={files[i].path}
-                    onClick={() => focusFile(i)}
-                    onMouseEnter={() => setHover(i)}
-                    onMouseLeave={() => setHover(null)}
-                    className={
-                      (sel === i ? "selected " : "") +
-                      (hover === i ? "linked " : "") +
-                      "priority p" +
-                      rank
-                    }
+                    key={j}
+                    onClick={() => open(r.file, r.line, true)}
+                    title={files[r.file].path}
                   >
-                    <span className="refCode">{refCode(i)}</span>
-                    <div className="grow">
-                      <b>{basename(files[i])}</b>
-                      <div>{reasons.join(" · ")}</div>
-                    </div>
-                    {done.includes(i) && <CheckCircle2 />}
+                    <code>{r.field}</code> · {r.reason} ·{" "}
+                    {basename(files[r.file])} L{r.line} · {files[r.file].status}
                   </button>
                 ))}
-              </div>
-            ) : (
-              renderTree(root)
+              </details>
             )}
-          </aside>
-        )}
-        {!wide && (
-          <ReactFlowProvider
-            key={
-              tracing
-                ? "flow"
-                : overview
-                  ? "all"
-                  : current
-                    ? "cluster"
-                    : "local"
-            }
-          >
-            {tracing ? (
-              <FunctionFlow
-                id={sel}
-                file={f}
-                line={line}
-                go={(l) => {
-                  repeatJump((n) => n + 1);
-                  jump(l);
-                  mode(l > 0);
-                }}
-                leave={() => trace(false)}
-              />
-            ) : overview ? (
-              <Overview
-                files={files}
-                links={links}
-                changes={changes}
-                explore={(members, number, initial) => {
-                  open(initial);
-                  setCluster({ members, number });
-                  mapCluster(true);
-                  setOverview(false);
-                  setAll(false);
-                  rank(false);
-                  fold(new Map());
-                }}
-                done={done}
-                choose={focusFile}
-                local={focusFile}
-                select={sel}
-                hover={hover}
-                setHover={setHover}
-              />
-            ) : current ? (
-              <ClusterMap
-                cluster={current}
-                files={files}
-                links={links}
-                select={sel}
-                hover={hover}
-                setHover={setHover}
-                choose={open}
-                card={(i, z, show) => (
-                  <FileCard i={i} f={files[i]} zoom={z} open={show} />
-                )}
-                focus={focusFile}
-                overview={() => setOverview(true)}
-              />
-            ) : (
-              <Graph
-                returnCluster={
-                  cluster
-                    ? () => {
-                        mapCluster(true);
-
-                        setAll(false);
-                      }
-                    : undefined
-                }
-                overview={() => setOverview(true)}
-                canOverview={!!changes.length}
-                {...{
-                  files,
-                  links,
-                  ids,
-                  select: sel,
-                  open,
-                  depth,
-                  setDepth: (n: number) => {
-                    center(sel);
-                    changeDepth(n);
-                  },
-                  context,
-                  toggleContext: () => {
-                    center(sel);
-                    showContext(!context);
-                  },
-                  hover,
-                  setHover,
-                  focusOn: () => {
-                    center(sel);
-                    showContext(true);
-                  },
-                }}
-              />
-            )}
-          </ReactFlowProvider>
-        )}
-        <article className={wide ? "wide" : ""}>
-          <header className="fileHeader">
-            <button
-              title="Previous file"
-              disabled={!history.length}
-              onClick={back}
-            >
-              <ArrowLeft />
-            </button>
-            <b className="grow" title={f.path}>
-              {f.path}
-            </b>
-            <button title="Expand or restore" onClick={() => expand(!wide)}>
-              {wide ? <Shrink /> : <Expand />}
-            </button>
-          </header>
-          <div className="tabs">
-            <button
-              className={!src ? "chosen" : ""}
-              disabled={!f.stats}
-              onClick={() => {
+            <Code
+              flowJump={flowJump}
+              inline={tracing && f.status !== "Deleted"}
+              openDiff={(offset) => {
+                jump(-offset);
                 mode(false);
-                jump(0);
               }}
-            >
-              Diff
-            </button>
-            <button className={src ? "chosen" : ""} onClick={() => mode(true)}>
-              Source
-            </button>
-            {[...f.symbols, ...f.before].some((s) => s.kind === "Function") && (
-              <button
-                className={tracing ? "chosen" : ""}
-                onClick={() => {
-                  trace(!tracing);
-                  expand(false);
-                }}
-              >
-                Flow
-              </button>
-            )}
-            <div className="grow" />
-            {f.stats && (
-              <button
-                className={"review " + (done.includes(sel) ? "done" : "")}
-                onClick={reviewed}
-              >
-                <Check />
-                {done.includes(sel) ? "Reviewed" : "Mark reviewed"}
-              </button>
-            )}
-          </div>
-          {!src && (
-            <Interfaces key={"api" + sel} file={f} go={(l) => open(sel, l)} />
-          )}
-          {!!risks.length && (
-            <details className="risks" open>
-              <summary>Possible incompatible uses ({risks.length})</summary>
-              {risks.map((r, j) => (
-                <button
-                  key={j}
-                  onClick={() => open(r.file, r.line, true)}
-                  title={files[r.file].path}
-                >
-                  <code>{r.field}</code> · {r.reason} ·{" "}
-                  {basename(files[r.file])} L{r.line} · {files[r.file].status}
-                </button>
+              key={sel}
+              file={f}
+              id={sel}
+              source={src}
+              line={line}
+            />
+            <footer>
+              <header>
+                <Network />
+                Connections{" "}
+                <span className="badge">
+                  {links[sel].length + internal.length}
+                </span>
+              </header>
+              {links[sel].map(({ from, to, label }, k) => {
+                const i = from === sel ? to : from;
+                return (
+                  <button
+                    key={k}
+                    title={files[i].path}
+                    onClick={() => focusFile(i)}
+                  >
+                    {from === sel ? <ArrowDownRight /> : <ArrowUpLeft />}
+                    {icons(files[i])}
+                    <b className="grow">{basename(files[i])}</b>
+                    <code>{label}</code>
+                    <ChevronRight />
+                  </button>
+                );
+              })}
+              {internal.map(({ target, caller, at }, k) => (
+                <div className="internal" key={k}>
+                  <button title="Go to call site" onClick={() => open(sel, at)}>
+                    {caller} <code>L{at}</code>
+                  </button>
+                  →
+                  <button
+                    title="Go to definition"
+                    onClick={() => open(sel, target.line)}
+                  >
+                    {target.name}()
+                  </button>
+                </div>
               ))}
-            </details>
-          )}
-          <Code
-            flowJump={flowJump}
-            inline={tracing && f.status !== "Deleted"}
-            openDiff={(offset) => {
-              jump(-offset);
-              mode(false);
-            }}
-            key={sel}
-            file={f}
-            id={sel}
-            source={src}
-            line={line}
-          />
-          <footer>
-            <header>
-              <Network />
-              Connections{" "}
-              <span className="badge">
-                {links[sel].length + internal.length}
-              </span>
-            </header>
-            {links[sel].map(({ from, to, label }, k) => {
-              const i = from === sel ? to : from;
-              return (
-                <button
-                  key={k}
-                  title={files[i].path}
-                  onClick={() => focusFile(i)}
-                >
-                  {from === sel ? <ArrowDownRight /> : <ArrowUpLeft />}
-                  {icons(files[i])}
-                  <b className="grow">{basename(files[i])}</b>
-                  <code>{label}</code>
-                  <ChevronRight />
-                </button>
-              );
-            })}
-            {internal.map(({ target, caller, at }, k) => (
-              <div className="internal" key={k}>
-                <button title="Go to call site" onClick={() => open(sel, at)}>
-                  {caller} <code>L{at}</code>
-                </button>
-                →
-                <button
-                  title="Go to definition"
-                  onClick={() => open(sel, target.line)}
-                >
-                  {target.name}()
-                </button>
-              </div>
-            ))}
-            {!internal.length && !links[sel].length && (
-              <p>No inferred connections</p>
-            )}
-          </footer>
-        </article>
-      </main>
+              {!internal.length && !links[sel].length && (
+                <p>No inferred connections</p>
+              )}
+            </footer>
+          </article>
+        </main>
+      )}
       {(help || search !== null) && (
         <div
           className="overlay"

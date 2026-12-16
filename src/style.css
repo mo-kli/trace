@@ -1491,3 +1491,44 @@ aside .folder .grow,
 .loc .sourceMark:hover {
   background: #354256;
 }
+.hideTests {
+  flex-shrink: 0;
+  gap: 7px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.hideTests span {
+  width: 27px;
+  height: 16px;
+  padding: 3px;
+  background: #45556b;
+  border-radius: 12px;
+}
+.hideTests span::after {
+  display: block;
+  content: "";
+  width: 10px;
+  height: 10px;
+  background: white;
+  border-radius: 50%;
+}
+.hideTests[aria-checked="true"] {
+  color: var(--mint);
+}
+.hideTests[aria-checked="true"] span {
+  background: var(--mint);
+}
+.hideTests[aria-checked="true"] span::after {
+  transform: translateX(11px);
+  background: #10252a;
+}
+.testsOnly {
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+}
+@media (max-width: 600px) {
+  .heading small {
+    display: none;
+  }
+}

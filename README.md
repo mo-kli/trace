@@ -57,6 +57,8 @@ After building with `cargo build --locked`, run `python3 tests/submodules.py` fo
 
 ## See the whole change
 
+Use **Hide tests** in the review header to filter the graph, file lists, search, connections and review progress. The number in parentheses counts changed test files. Trace infers tests from paths such as `tests/`, `test_*.py`, `*_test.cpp` and `conftest.py`. Review marks survive toggling. Tests are visible by default.
+
 Multi-file reviews start in Overview. Press **O** or choose **Overview** to see all changed files across the repository and its submodules. Each cluster groups changed files connected by inferred links, ignoring direction. Unchanged intermediaries do not merge clusters. A separate list includes unlinked files. For groups above 32 files, the diagram becomes a grid of status marks, one per file.
 
 [Overview screenshot](docs/overview.png) · [Inline edits screenshot](docs/zoom.png)
