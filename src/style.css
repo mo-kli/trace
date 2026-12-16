@@ -1560,3 +1560,5 @@ aside .folder .grow,
  .divider{width:7px;flex-shrink:0;cursor:col-resize;touch-action:none;background:#1a2534}
  .divider:hover,.divider:focus-visible,.divider:active{background:var(--mint)}
 }
+.saved{padding:9px;color:#edce82;cursor:pointer}
+.saved button{overflow-wrap:anywhere;text-align:left;width:100%}

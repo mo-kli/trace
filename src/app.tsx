@@ -1291,6 +1291,18 @@ function App({ review }: { review: Review }) {
     const paths = new Set(JSON.parse(localStorage.getItem(key) || "[]"));
     return allChanges.filter((i) => paths.has(files[i].path));
   });
+  const [stars, setStars] = useState<string[]>(() =>
+    JSON.parse(localStorage.getItem("stars:" + key) || "[]"),
+  );
+  const saved = changes.filter((i) => stars.includes(files[i].path));
+  function bookmark() {
+    const path = files[sel].path,
+      next = stars.includes(path)
+        ? stars.filter((p) => p !== path)
+        : [...stars, path];
+    setStars(next);
+    localStorage.setItem("stars:" + key, JSON.stringify(next));
+  }
   const f = files[sel];
   const [flowJump, repeatJump] = useState(0);
   const [tracing, trace] = useState(false);
@@ -1453,6 +1465,7 @@ function App({ review }: { review: Review }) {
         return;
       }
       if (e.key === "r") reviewed();
+      if (e.key === "n") nextReview();
       if (e.key === "?") show(true);
       if (e.key === "o" && changes.length) {
         trace(false);
@@ -1487,6 +1500,17 @@ function App({ review }: { review: Review }) {
         .sort((a, b) => b.rank - a.rank || b.reach - a.reach || a.i - b.i),
     [scope, files, links],
   );
+  function nextReview() {
+    const queue = ranked ? order.map((r) => r.i) : scope;
+    const start = queue.indexOf(sel) + 1;
+    const next = [
+      ...queue.slice(start),
+      ...queue.slice(0, start),
+      ...changes,
+    ].find((i) => i !== sel && !done.includes(i));
+    if (f.stats && !done.includes(sel)) reviewed();
+    if (next !== undefined) focusFile(next);
+  }
   const [allFiles, setAll] = useState(false);
   const [collapsed, fold] = useState(new Map<string, boolean>());
   useEffect(() => {
@@ -1736,6 +1760,16 @@ function App({ review }: { review: Review }) {
                         [...ids].filter((i) => !files[i].stats).length}
                 </span>
               </header>
+              {saved.length > 0 && (
+                <details className="saved">
+                  <summary>★ Bookmarks ({saved.length})</summary>
+                  {saved.map((i) => (
+                    <button key={i} onClick={() => focusFile(i)}>
+                      {files[i].path}
+                    </button>
+                  ))}
+                </details>
+              )}
               {ranked ? (
                 <div className="ranking">
                   <p>Heuristic order · {scope.length} files</p>
@@ -1897,6 +1931,15 @@ function App({ review }: { review: Review }) {
               >
                 <ArrowRight />
               </button>
+              {f.stats && (
+                <button
+                  title="Bookmark"
+                  aria-pressed={stars.includes(f.path)}
+                  onClick={bookmark}
+                >
+                  {stars.includes(f.path) ? "★" : "☆"}
+                </button>
+              )}
               <b className="grow" title={f.path}>
                 {f.path}
               </b>
@@ -1943,6 +1986,14 @@ function App({ review }: { review: Review }) {
                 >
                   <Check />
                   {done.includes(sel) ? "Reviewed" : "Mark reviewed"}
+                </button>
+              )}
+              {f.stats && visibleDone.length < changes.length && (
+                <button
+                  title="Mark reviewed and advance to next unreviewed file (N)"
+                  onClick={nextReview}
+                >
+                  Next →
                 </button>
               )}
             </div>
@@ -2044,6 +2095,8 @@ function App({ review }: { review: Review }) {
                   "Ctrl / ⌘ K    Search all files and symbols",
                   "J / K    Next / previous change",
                   "R    Toggle reviewed",
+                  "N    Review and advance",
+                  "Alt + ← / →    Back or forward",
                   "F    Recenter on selection",
                   "Esc    Close overlay or expanded code",
                   "O    Toggle whole PR overview",
