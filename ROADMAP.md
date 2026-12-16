@@ -5,7 +5,7 @@ Continue in order from the first unchecked item. Keep the Git-only workflow usab
 - [x] 1. Restore camera, selection and navigation history across Overview, Cluster, Focus and Flow.
 - [x] 2. Resizable panes and faster diff navigation.
 - [x] 3. Persistent bookmarks, progress and next unreviewed.
-- [ ] 4. Named clusters and better overview proportions.
+- [x] 4. Named clusters and better overview proportions.
 - [ ] 5. Compare inferred dependencies at base and head.
 - [ ] 6. Logical review groups with an exportable stack plan. Create cumulative local Git branches and optionally draft stacked PRs via gh. Preserve the source checkout and verify final tree equality.
 - [ ] 7. Highlight unchanged consumers of changed interfaces.

@@ -1562,3 +1562,4 @@ aside .folder .grow,
 }
 .saved{padding:9px;color:#edce82;cursor:pointer}
 .saved button{overflow-wrap:anywhere;text-align:left;width:100%}
+.islandTitle b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:140px}.islandTitle span{white-space:nowrap}

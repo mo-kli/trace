@@ -171,16 +171,26 @@ function Island({
   const anchor = group.reduce((a, b) =>
     links[b].length > links[a].length ? b : a,
   );
+  const name = loose
+    ? "Unlinked files"
+    : basename(files[anchor]).replace(/\.[^.]+$/, "");
+  const reviewed = group.filter((i) => done.includes(i)).length;
   const totals = group.reduce(
     (counts, i) => counts.map((n, j) => n + (Number(files[i].stats?.[j]) || 0)),
     [0, 0],
   );
   return (
     <div
+      style={{
+        height: loose && group.length <= 4 ? 112 + group.length * 32 : 306,
+      }}
       className={"island nopan nodrag " + (group.includes(active) ? "lit" : "")}
     >
-      <div className="islandTitle">
-        <b>{loose ? "Unlinked files" : "Cluster " + (k + 1)}</b>
+      <div
+        className="islandTitle"
+        title={name + " · " + reviewed + " of " + group.length + " reviewed"}
+      >
+        <b>{loose ? name : k + 1 + " · " + name}</b>
         <span>
           {group.length} {group.length === 1 ? "file" : "files"}
         </span>
@@ -188,6 +198,11 @@ function Island({
         <em>+{totals[0]}</em>
         <i>−{totals[1]}</i>
       </div>
+      <progress
+        style={{ width: "100%", height: 4, flexShrink: 0 }}
+        value={reviewed}
+        max={group.length}
+      />
       {!loose && (
         <Diagram {...{ files, links, group, active, choose, setHover }} />
       )}
@@ -246,7 +261,11 @@ export function Overview(props: Props) {
     () => (isolated.length ? [...groups, isolated] : groups),
     [groups, isolated],
   );
-  const cols = Math.max(1, Math.ceil(Math.sqrt(sections.length * 0.8)));
+  const small = isolated.length > 0 && isolated.length <= 4;
+  const compact = groups.length === 1 && small;
+  const cols = compact
+    ? 1
+    : Math.max(1, Math.ceil(Math.sqrt(sections.length * 0.8)));
 
   const container = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -263,12 +282,12 @@ export function Overview(props: Props) {
         id: String(k),
         position: { x: (k % cols) * 356, y: Math.floor(k / cols) * 332 },
         width: 330,
-        height: 306,
+        height: small && group === isolated ? 112 + group.length * 32 : 306,
         data: {
           label: <Island group={group} k={k} loose={group === isolated} />,
         },
       })),
-    [sections, cols, isolated],
+    [sections, cols, isolated, small],
   );
   const fit = () =>
     flow.fitView({ padding: 0.1, maxZoom: 1.15, duration: 350 });
