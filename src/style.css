@@ -1316,14 +1316,6 @@ aside .file {
   .branch.lit {
     box-shadow: 0 0 22px #59e2bf40;
   }
-  .branch .summary {
-    animation: appear 0.18s ease-out;
-  }
-  @keyframes appear {
-    from {
-      opacity: 0.55;
-    }
-  }
 }
 .summary.bundle {
   gap: 5px;

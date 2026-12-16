@@ -1,12 +1,6 @@
-import {
-  createContext,
-  useContext,
-  useMemo,
-  useState,
-  useEffect,
-  useRef,
-} from "react";
-import { ReactFlow, useReactFlow, Background } from "@xyflow/react";
+import { createContext, useContext, useMemo, useEffect, useRef } from "react";
+import { useGraphHover } from "./useGraphHover";
+import { useStore, ReactFlow, useReactFlow, Background } from "@xyflow/react";
 import { Network, Maximize, Plus, Minus, ArrowUpRight } from "lucide-react";
 import dagre from "dagre";
 import { FileInfo, index, basename } from "./model";
@@ -47,7 +41,7 @@ type Props = {
   links: ReturnType<typeof index>;
   select: number;
   hover: number | null;
-  setHover: (i: number | null) => void;
+  setHover: (i: number | null, el?: Element) => void;
   choose: (i: number) => void;
   local: (i: number) => void;
   explore: (members: number[], number: number, initial: number) => void;
@@ -127,7 +121,7 @@ function Diagram({
           <g
             key={i}
             transform={"translate(" + x + " " + y + ")"}
-            onMouseEnter={() => setHover(i)}
+            onMouseEnter={(e) => setHover(i, e.currentTarget)}
             onMouseLeave={() => setHover(null)}
             onClick={() => choose(i)}
           >
@@ -204,7 +198,7 @@ function Island({
             className={
               "islandRow " + files[i].status + (active === i ? " lit" : "")
             }
-            onMouseEnter={() => setHover(i)}
+            onMouseEnter={(e) => setHover(i, e.currentTarget)}
             onMouseLeave={() => setHover(null)}
           >
             <button onClick={() => choose(i)} title={files[i].path}>
@@ -234,10 +228,14 @@ function Island({
     </div>
   );
 }
+function OverviewZoom() {
+  const percent = useStore((s) => Math.round(s.transform[2] * 100));
+  return <>{percent}%</>;
+}
 export function Overview(props: Props) {
   const { changes, links, select, local } = props;
   const flow = useReactFlow();
-  const [zoom, setZoom] = useState(1);
+  const pointer = useGraphHover(props.setHover);
   const { groups, isolated } = useMemo(
     () => clusters(changes, links),
     [changes, links],
@@ -286,7 +284,7 @@ export function Overview(props: Props) {
         {changes.length} files
       </header>
       <div className="canvas overview" ref={container}>
-        <State.Provider value={props}>
+        <State.Provider value={{ ...props, setHover: pointer.hover }}>
           <ReactFlow
             nodes={nodes}
             edges={[]}
@@ -296,7 +294,8 @@ export function Overview(props: Props) {
             maxZoom={2.5}
             nodesDraggable={false}
             nodesConnectable={false}
-            onMove={(_, v) => setZoom(v.zoom)}
+            onMoveStart={pointer.onMoveStart}
+            onMoveEnd={pointer.onMoveEnd}
           >
             <Background />
           </ReactFlow>
@@ -313,7 +312,7 @@ export function Overview(props: Props) {
           >
             <Minus />
           </button>
-          {Math.round(zoom * 100)}%
+          <OverviewZoom />
           <button
             title="Zoom in"
             onClick={() => flow.zoomIn({ duration: 200 })}

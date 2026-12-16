@@ -1,5 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ReactFlow, useReactFlow, ViewportPortal } from "@xyflow/react";
+import { windowBounds, sameBounds, intersects } from "./viewport";
+import { useGraphHover } from "./useGraphHover";
+import {
+  useStore,
+  ReactFlow,
+  useReactFlow,
+  ViewportPortal,
+} from "@xyflow/react";
 import { Maximize, Plus, Minus, Network } from "lucide-react";
 import { clusterLayout, connections, type Branch, projection } from "./graph";
 import { SummaryCard, ZoomBar, TypeMark } from "./GraphUI";
@@ -37,7 +44,9 @@ export function ClusterMap({
   overview,
 }: Props) {
   const flow = useReactFlow();
-  const [zoom, setZoom] = useState(0.01);
+  const zoom = useStore((s) => s.transform[2]);
+  const view = useStore(windowBounds, sameBounds);
+  const pointer = useGraphHover(setHover);
   const [pinned, pin] = useState(false);
   const prev = useRef(select);
   const { members } = cluster;
@@ -103,10 +112,21 @@ export function ClusterMap({
       : layout.blocks.some((root) => root === b)
         ? Math.min(layout.cellW / 280, layout.cellH / 180, 0.74 / zoom)
         : Math.min(b.width / 270, b.height / 155, 0.74 / zoom);
+  const visible = nodes.filter((b) => {
+    const z = scale(b);
+    return intersects(
+      view,
+      b.x - 113 * z,
+      b.y - 80 * z,
+      b.x + 113 * z,
+      b.y + 80 * z,
+    );
+  });
   const highlighted = new Set<Branch>();
   const wires = edges.map(({ a, b, count, label }) => {
     const near = a === active || b === active;
     if (near) highlighted.add(a === active ? b : a);
+    if (zoom >= 0.5 && !intersects(view, a.x, a.y, b.x, b.y)) return null;
     const dx = b.x - a.x,
       dy = b.y - a.y;
     const vertical = Math.abs(dy) > 0.45 * Math.abs(dx);
@@ -181,7 +201,8 @@ export function ClusterMap({
           onInit={() => fit(0)}
           minZoom={0.001}
           maxZoom={2.2}
-          onMove={(_, v) => setZoom(v.zoom)}
+          onMoveStart={pointer.onMoveStart}
+          onMoveEnd={pointer.onMoveEnd}
           zoomOnDoubleClick={false}
         >
           <ViewportPortal>
@@ -212,7 +233,7 @@ export function ClusterMap({
                 </defs>
                 {wires}
               </svg>
-              {nodes.map((b) => {
+              {visible.map((b) => {
                 const i = b.hub,
                   f = files[i],
                   group = b.files.length > 1;
@@ -248,8 +269,8 @@ export function ClusterMap({
                       top: b.y,
                       transform: "translate(-50%,-50%) scale(" + scale(b) + ")",
                     }}
-                    onMouseEnter={() => setHover(i)}
-                    onMouseLeave={() => setHover(null)}
+                    onMouseEnter={(e) => pointer.hover(i, e.currentTarget)}
+                    onMouseLeave={() => pointer.hover(null)}
                     onClick={open}
                   >
                     {group || zoom < 0.85 ? (

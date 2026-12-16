@@ -1,3 +1,4 @@
+import { useGraphHover } from "./useGraphHover";
 import { ZoomBar, SummaryCard, TypeMark } from "./GraphUI";
 import { weight, summarize, family, testPath } from "./visual";
 import { impact } from "./impact";
@@ -434,6 +435,9 @@ function FunctionFlow({
     </section>
   );
 }
+// This page serves one immutable Git comparison. Bound the cache by card
+// count and retain only the excerpt the card can actually display.
+const previews = new Map<number, ReturnType<typeof changedLines>>();
 function Preview({
   id,
   open,
@@ -441,20 +445,31 @@ function Preview({
   id: number;
   open: (i: number, line?: number) => void;
 }) {
-  const [rows, setRows] = useState<ReturnType<typeof changedLines>>();
+  const [rows, setRows] = useState(() => previews.get(id));
   const spot = useRef<HTMLElement>(null);
   useEffect(() => {
+    if (previews.has(id)) return;
     const controller = new AbortController();
-    const observer = new IntersectionObserver(([entry]) => {
-      if (!entry.isIntersecting) return;
-      observer.disconnect();
-      fetch("/file/" + id, { signal: controller.signal })
-        .then((r) => r.json())
-        .then((data) => setRows(changedLines(data.patch)))
-        .catch(() => {
-          if (!controller.signal.aborted) setRows([]);
-        });
-    });
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (!entry.isIntersecting) return;
+        observer.disconnect();
+        fetch("/file/" + id, { signal: controller.signal })
+          .then((r) => r.json())
+          .then((data) => {
+            if (controller.signal.aborted) return;
+            const excerpt = changedLines(data.patch).slice(0, 101);
+            if (previews.size >= 64)
+              previews.delete(previews.keys().next().value!);
+            previews.set(id, excerpt);
+            setRows(excerpt);
+          })
+          .catch(() => {
+            if (!controller.signal.aborted) setRows([]);
+          });
+      },
+      { rootMargin: "140px" },
+    );
     if (spot.current) observer.observe(spot.current);
     return () => {
       observer.disconnect();
@@ -589,6 +604,7 @@ function Graph({
   const [zoom, setZoom] = useState(1);
   const handler = useRef(open);
   handler.current = open;
+  const pointer = useGraphHover(setHover);
   const lastClick = useRef({ id: "", time: 0 });
   const compact = zoom < 0.49 ? 2 : zoom < 0.85 ? 1 : 0;
   const detail = zoom > 1.17;
@@ -860,8 +876,10 @@ function Graph({
           nodes={nodes}
           edges={styled}
           edgeTypes={edgeTypes}
-          onNodeMouseEnter={(_, n) => setHover(+n.id)}
-          onNodeMouseLeave={() => setHover(null)}
+          onMoveStart={pointer.onMoveStart}
+          onMoveEnd={pointer.onMoveEnd}
+          onNodeMouseEnter={(e, n) => pointer.hover(+n.id, e.currentTarget)}
+          onNodeMouseLeave={() => pointer.hover(null)}
           minZoom={0.03}
           maxZoom={3.2}
           nodesConnectable={false}
