@@ -1135,10 +1135,42 @@ aside .file {
   width: 100%;
   gap: 8px;
 }
-.summaryTitle svg {
-  width: 29px;
-  height: 29px;
-  flex-shrink: 0;
+.typeMark,
+.keyBody .typeMark {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  min-width: 30px;
+  height: 26px;
+  padding: 0 4px;
+  margin: 0;
+  background: color-mix(in srgb, currentColor 11%, #111b29);
+  border-radius: 6px;
+  font: bold 12px monospace;
+  letter-spacing: -0.04em;
+}
+.summaryTitle .typeMark {
+  font-size: 19px;
+  min-width: 36px;
+  height: 32px;
+}
+.typeHint {
+  position: fixed;
+  z-index: 10000;
+  pointer-events: none;
+  background: #101b29;
+  color: #f0f6ff;
+  border: 1px solid #536984;
+  box-shadow: 0 4px 14px #0007;
+  border-radius: 6px;
+  padding: 6px 9px;
+  max-width: 230px;
+  font: 12px/1.35 system-ui;
+}
+.typeHint small {
+  display: block;
+  color: #a8bed6;
+  font-size: 11px;
 }
 .summaryTitle strong {
   font-size: 21px;
@@ -1191,9 +1223,10 @@ aside .file {
   gap: 14px;
   font-size: 50px;
 }
-.glyph .summaryTitle svg {
-  width: 68px;
-  height: 68px;
+.glyph .typeMark {
+  font-size: 39px;
+  height: 67px;
+  padding: 0 6px;
 }
 .glyph {
   padding: 24px 12px 9px;

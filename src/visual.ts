@@ -5,6 +5,7 @@ export const palette = {
   "ROS node": "#58dce6",
   Test: "#f2ad68",
   Header: "#9cacf8",
+  C: "#78bfff",
   "C++": "#65a8ff",
   Python: "#f4d367",
   Config: "#e798c8",
@@ -17,7 +18,8 @@ export function family(f: FileInfo): Family {
   if (f.topics.length) return "ROS node";
   if (/(^|\/)(tests?\/|test_)|[_.]test\./.test(path)) return "Test";
   if (/\.(h|hh|hpp|hxx)$/.test(path)) return "Header";
-  if (/\.(c|cpp|cc|cxx)$/.test(path)) return "C++";
+  if (path.endsWith(".c")) return "C";
+  if (/\.(cpp|cc|cxx)$/.test(path)) return "C++";
   if (/\.pyi?$/.test(path)) return "Python";
   if (/\.(ya?ml|toml|json|xml|ini|cmake|launch)$|cmakelists\.txt$/.test(path))
     return "Config";

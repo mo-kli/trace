@@ -1,5 +1,5 @@
-import { ZoomBar, SummaryCard } from "./GraphUI";
-import { weight, summarize } from "./visual";
+import { ZoomBar, SummaryCard, TypeMark } from "./GraphUI";
+import { weight, summarize, family } from "./visual";
 import { impact } from "./impact";
 import { ClusterMap, type Cluster } from "./ClusterMap";
 import { priority, hint } from "./priority";
@@ -36,9 +36,7 @@ import {
   Maximize,
   ArrowDownRight,
   ArrowUpLeft,
-  Braces,
   PanelLeft,
-  Radio,
   Keyboard,
   X,
   ArrowLeft,
@@ -53,8 +51,7 @@ import "./style.css";
 import { Review, FileInfo, index, basename, msg, kind, title } from "./model";
 hl.registerLanguage("cpp", cpp);
 hl.registerLanguage("python", py);
-const icons = (f: FileInfo) =>
-  msg(f) ? <Box /> : f.topics.length ? <Radio /> : <Braces />;
+const icons = (f: FileInfo) => <TypeMark kind={family(f)} />;
 const stats = (f: FileInfo) =>
   f.stats && (
     <small>
@@ -498,13 +495,7 @@ function FileCard({
       </div>
       {!detail && (
         <div className="row">
-          <span
-            className={
-              "icon " + (msg(f) ? "purple" : f.topics.length ? "blue" : "")
-            }
-          >
-            {icons(f)}
-          </span>
+          {icons(f)}
           <div className="grow">
             <span>
               {f.symbols.some((s) => s.kind === "Class") ? title(f) : kind(f)}

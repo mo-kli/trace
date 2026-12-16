@@ -295,7 +295,7 @@ export function ClusterMap({
                 </span>
               ))}
               <hr />
-              Top stripe shows file mix. The icon marks the most common type.
+              Top stripe shows file mix. The badge marks the most common type.
               <p>
                 Bottom bar shows edited lines on a log scale. <em>Added</em> ·{" "}
                 <i>Removed</i>

@@ -1,30 +1,59 @@
 import { useReactFlow } from "@xyflow/react";
-import {
-  Box,
-  Radio,
-  FlaskConical,
-  FileCode2,
-  Braces,
-  Code2,
-  SlidersHorizontal,
-  File,
-} from "lucide-react";
+import { useState } from "react";
+import { createPortal } from "react-dom";
 import { palette, type Family, summarize } from "./visual";
 import { basename, type FileInfo } from "./model";
 
-const shapes = {
-  "ROS interface": Box,
-  "ROS node": Radio,
-  Test: FlaskConical,
-  Header: FileCode2,
-  "C++": Braces,
-  Python: Code2,
-  Config: SlidersHorizontal,
-  Other: File,
+const badges: Record<Family, [string, string]> = {
+  "ROS interface": ["IDL", "ROS message, service or action definition"],
+  "ROS node": ["ROS", "ROS node with detected topic activity"],
+  Test: ["Test", "Test file"],
+  Header: ["H", "C or C++ header"],
+  "C++": ["C++", "C++ source"],
+  C: ["C", "C source"],
+  Python: ["Py", "Python source or type stub"],
+  Config: ["Cfg", "Configuration or build file"],
+  Other: ["File", "Other file type"],
 };
-export function TypeMark({ kind }: { kind: Family }) {
-  const Icon = shapes[kind];
-  return <Icon aria-label={kind} style={{ color: palette[kind] }} />;
+export function TypeMark({ kind, group }: { kind: Family; group?: string }) {
+  const [pos, place] = useState<DOMRect | null>(null);
+  const [short, label] = badges[kind];
+  const description = group ? label + " · " + group : label;
+  return (
+    <b
+      className="typeMark"
+      title=""
+      aria-label={description}
+      style={{ color: palette[kind] }}
+      onMouseEnter={(e) => place(e.currentTarget.getBoundingClientRect())}
+      onMouseLeave={() => place(null)}
+      onMouseDown={() => place(null)}
+      onWheel={() => place(null)}
+    >
+      {short}
+      {pos &&
+        createPortal(
+          <div
+            role="tooltip"
+            className="typeHint"
+            style={{
+              left: Math.max(
+                4,
+                Math.min(pos.right + 5, window.innerWidth - 238),
+              ),
+              top:
+                pos.bottom + 4 > window.innerHeight - 64
+                  ? pos.top - 64
+                  : pos.bottom + 4,
+            }}
+          >
+            {label}
+            {group && <small>{group}</small>}
+          </div>,
+          document.body,
+        )}
+    </b>
+  );
 }
 export function SummaryCard({
   f,
@@ -57,7 +86,10 @@ export function SummaryCard({
         ))}
       </div>
       <div className="summaryTitle">
-        <TypeMark kind={mix[0][0]} />
+        <TypeMark
+          kind={mix[0][0]}
+          group={count > 1 ? mix[0][1] + " of " + count + " files" : undefined}
+        />
         {!tiny && <strong>{basename(f)}</strong>}
         {tiny && count > 1 && <b>{count}</b>}
       </div>
