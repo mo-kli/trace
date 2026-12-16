@@ -1536,3 +1536,19 @@ aside .folder .grow,
   overflow-wrap: anywhere;
   text-align: left;
 }
+
+/* Keep camera and zoom readout repaints inside the canvas.
+   Tooltips use a portal outside the canvas. */
+.canvas {
+  contain: paint;
+  transform: translateZ(0);
+}
+.react-flow__node.currentFile :is(.card, .summary) {
+  border-color: var(--mint);
+  box-shadow: 0 0 0 3px #4cd8b326, 0 6px 18px #0006;
+  background: #142e31;
+}
+.react-flow__node.linkedFile .card {
+  outline: 2px solid #98dccc;
+  outline-offset: 3px;
+}

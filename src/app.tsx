@@ -688,6 +688,21 @@ function Graph({
       }),
     [ids, detail, close, files, g, horizontal, compact],
   );
+  const markedNodes = useMemo(
+    () =>
+      nodes.map((node) => {
+        const selected = +node.id === select;
+        const linked = +node.id === hover;
+        if (!selected && !linked) return node;
+        return {
+          ...node,
+          className: [selected && "currentFile", linked && "linkedFile"]
+            .filter(Boolean)
+            .join(" "),
+        };
+      }),
+    [nodes, select, hover],
+  );
   const active = hover !== null && ids.has(hover) ? hover : select;
   const styled = edges.map((e) => {
     const near = +e.source === active || +e.target === active;
@@ -860,20 +875,8 @@ function Graph({
           });
         }}
       >
-        <style>
-          {'.react-flow__node[data-id="' +
-            select +
-            '"] :is(.card,.summary){border-color:var(--mint);box-shadow:0 0 0 3px #4cd8b326,0 6px 18px #0006;background:#142e31}'}
-        </style>
-        {hover !== null && (
-          <style>
-            {'.react-flow__node[data-id="' +
-              hover +
-              '"] .card{outline:2px solid #98dccc;outline-offset:3px}'}
-          </style>
-        )}
         <ReactFlow
-          nodes={nodes}
+          nodes={markedNodes}
           edges={styled}
           edgeTypes={edgeTypes}
           onMoveStart={pointer.onMoveStart}
