@@ -1,3 +1,4 @@
+import { priority, hint } from "./priority";
 import { useEffect, useMemo, useState, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -12,6 +13,8 @@ import {
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { neighborhood, connections, refCode } from "./graph";
+import { Overview, Delta } from "./Overview";
+import { changedLines } from "./graph";
 import dagre from "dagre";
 import {
   GitBranch,
@@ -76,6 +79,57 @@ function RoutedEdge({ data, markerEnd, style, label }: EdgeProps) {
   );
 }
 const edgeTypes = { routed: RoutedEdge };
+function Preview({
+  id,
+  open,
+}: {
+  id: number;
+  open: (i: number, line?: number) => void;
+}) {
+  const [rows, setRows] = useState<ReturnType<typeof changedLines>>();
+  const spot = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) return;
+      observer.disconnect();
+      fetch("/file/" + id, { signal: controller.signal })
+        .then((r) => r.json())
+        .then((data) => setRows(changedLines(data.patch)))
+        .catch(() => {
+          if (!controller.signal.aborted) setRows([]);
+        });
+    });
+    if (spot.current) observer.observe(spot.current);
+    return () => {
+      observer.disconnect();
+      controller.abort();
+    };
+  }, [id]);
+  if (!rows) return <small ref={spot}>Loading changes…</small>;
+  return (
+    <div className="snippet nowheel" onDoubleClick={(e) => e.stopPropagation()}>
+      {rows.slice(0, 100).map((r, k) => (
+        <button
+          key={k}
+          className={r.sign === "+" ? "add" : "del"}
+          title={r.text}
+          onClick={(e) => {
+            e.stopPropagation();
+            open(id, -r.offset);
+          }}
+        >
+          <span>{r.line}</span>
+          <code>
+            {r.sign} {r.text}
+          </code>
+        </button>
+      ))}
+      {rows.length > 100 && <small>Showing the first 100 edits</small>}
+      {!rows.length && <small>No text edits</small>}
+    </div>
+  );
+}
 function Graph({
   files,
   links,
@@ -89,6 +143,8 @@ function Graph({
   hover,
   setHover,
   focusOn,
+  overview,
+  canOverview,
 }: {
   files: FileInfo[];
   links: ReturnType<typeof index>;
@@ -102,14 +158,19 @@ function Graph({
   hover: number | null;
   setHover: (i: number | null) => void;
   focusOn: () => void;
+  overview: () => void;
+  canOverview: boolean;
 }) {
   const flow = useReactFlow();
   const [zoom, setZoom] = useState(1);
+  const handler = useRef(open);
+  handler.current = open;
   const lastClick = useRef({ id: "", time: 0 });
   const detail = zoom > 1.17;
+  const close = zoom > 1.55;
   const { nodes, edges } = useMemo(() => {
     const routes = connections(ids, links);
-    const height = detail ? 178 : 86;
+    const height = 134;
     const g = new dagre.graphlib.Graph()
       .setGraph({ nodesep: 36, ranksep: 62, edgesep: 24, rankdir: "TB" })
       .setDefaultEdgeLabel(() => ({}));
@@ -155,43 +216,54 @@ function Graph({
                 <b className="grow">{basename(f)}</b>
                 <u title={f.status} />
               </div>
-              <div className="row">
-                <span
-                  className={
-                    "icon " +
-                    (msg(f) ? "purple" : f.topics.length ? "blue" : "")
-                  }
-                >
-                  {icons(f)}
-                </span>
-                <div className="grow">
-                  <span>
-                    {f.symbols.some((s) => s.kind === "Class")
-                      ? title(f)
-                      : kind(f)}
+              {!detail && (
+                <div className="row">
+                  <span
+                    className={
+                      "icon " +
+                      (msg(f) ? "purple" : f.topics.length ? "blue" : "")
+                    }
+                  >
+                    {icons(f)}
                   </span>
-                  <div>
-                    {f.path.split("/").slice(0, -1).join("/") ||
-                      "Repository root"}
+                  <div className="grow">
+                    <span>
+                      {f.symbols.some((s) => s.kind === "Class")
+                        ? title(f)
+                        : kind(f)}
+                    </span>
+                    <div>
+                      {f.path.split("/").slice(0, -1).join("/") ||
+                        "Repository root"}
+                    </div>
                   </div>
                 </div>
-              </div>
-              {detail && (
-                <div className="symbols nowheel">
-                  {f.symbols.map((s) => (
-                    <button
-                      key={s.line + s.name}
-                      title={s.signature}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        open(i, s.line);
-                      }}
-                    >
-                      {s.name} <span>L{s.line}</span>
-                    </button>
-                  ))}
-                  {!f.symbols.length && basename(f)}
+              )}
+              {!detail && (
+                <div className="cardTotals">
+                  {f.stats ? <Delta file={f} /> : <small>Unchanged</small>}
                 </div>
+              )}
+              {detail && close && f.stats ? (
+                <Preview id={i} open={(id, l) => handler.current(id, l)} />
+              ) : (
+                detail && (
+                  <div className="symbols nowheel">
+                    {f.symbols.map((s) => (
+                      <button
+                        key={s.line + s.name}
+                        title={s.signature}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handler.current(i, s.line);
+                        }}
+                      >
+                        {s.name} <span>L{s.line}</span>
+                      </button>
+                    ))}
+                    {!f.symbols.length && basename(f)}
+                  </div>
+                )
               )}
             </div>
           ),
@@ -199,7 +271,7 @@ function Graph({
       };
     });
     return { nodes, edges };
-  }, [ids, detail, files, links]);
+  }, [ids, detail, close, files, links]);
   const active = hover !== null && ids.has(hover) ? hover : select;
   const styled = edges.map((e) => {
     const near = +e.source === active || +e.target === active;
@@ -272,7 +344,12 @@ function Graph({
     <section>
       <header className="graphBar">
         <Network />
-        <b>Graph</b>
+        <button className="mode" disabled={!canOverview} onClick={overview}>
+          Overview
+        </button>
+        <span className="mode" aria-current="true">
+          Focus
+        </span>
         <div className="grow" />
         <button
           className="mode"
@@ -301,12 +378,13 @@ function Graph({
         onDoubleClickCapture={() => {
           const { id, time } = lastClick.current;
           if (!id || performance.now() - time > 650) return;
-          setZoom(1.35);
+
           requestAnimationFrame(() => {
             const target = flow.getNode(id);
             if (target)
               flow.setCenter(target.position.x + 113, target.position.y + 76, {
-                zoom: 1.35,
+                zoom: flow.getZoom() > 1.17 ? 1.84 : 1.35,
+                duration: 320,
               });
           });
         }}
@@ -330,7 +408,7 @@ function Graph({
           onNodeMouseEnter={(_, n) => setHover(+n.id)}
           onNodeMouseLeave={() => setHover(null)}
           minZoom={0.12}
-          maxZoom={2.2}
+          maxZoom={3.2}
           nodesConnectable={false}
           nodesDraggable={false}
           zoomOnDoubleClick={false}
@@ -353,11 +431,17 @@ function Graph({
           ))}
         </div>
         <div className="tools">
-          <button title="Zoom out" onClick={() => flow.zoomOut()}>
+          <button
+            title="Zoom out"
+            onClick={() => flow.zoomOut({ duration: 220 })}
+          >
             <Minus />
           </button>
           {Math.round(zoom * 100)}%
-          <button title="Zoom in to symbols" onClick={() => flow.zoomIn()}>
+          <button
+            title="Zoom in to symbols"
+            onClick={() => flow.zoomIn({ duration: 220 })}
+          >
             <Plus />
           </button>
           <button title="Fit graph" onClick={fit}>
@@ -430,8 +514,24 @@ function Code({
       });
   }, [source, data]);
   useEffect(() => {
-    if (box.current) box.current.scrollTop = Math.max(0, (line - 4) * 23);
+    if (box.current)
+      box.current.scrollTop = Math.max(0, (Math.abs(line) - 3) * 23);
   }, [line, source, data]);
+  const hints = useMemo(() => {
+    const signals = new Map<number, string>();
+    let h = -1,
+      lines: string[] = [];
+    if (!source)
+      rows.forEach((row, i) => {
+        if (row.mark === "@") {
+          if (h >= 0) signals.set(h, hint(file.path, lines));
+          h = i;
+          lines = [];
+        } else if (row.mark === "+" || row.mark === "-") lines.push(row.text);
+      });
+    if (h >= 0) signals.set(h, hint(file.path, lines));
+    return signals;
+  }, [source, rows, file]);
   const start = Math.max(0, Math.floor(scroll / 23) - 5);
   return (
     <div
@@ -448,6 +548,7 @@ function Code({
               key={start + k}
               className={
                 "loc " +
+                (line < 0 && -line === start + k ? "jumped " : "") +
                 (r.mark === "+"
                   ? "add"
                   : r.mark === "-"
@@ -459,6 +560,14 @@ function Code({
                         : "")
               }
             >
+              {hints.get(start + k) && (
+                <b
+                  className="hint"
+                  title="Possible change type inferred from words in this hunk"
+                >
+                  {hints.get(start + k)}
+                </b>
+              )}
               {!source && <span>{r.old || ""}</span>}
               <span>{r.n || ""}</span>
               <strong>{r.mark === "@" ? "" : r.mark}</strong>
@@ -543,6 +652,7 @@ function App({ review }: { review: Review }) {
     [search, query] = useState<string | null>(null),
     [help, show] = useState(false),
     [history, push] = useState<number[]>([]);
+  const [overview, setOverview] = useState(false);
   const [context, showContext] = useState(false),
     [depth, changeDepth] = useState(4),
     [hover, setHover] = useState<number | null>(null);
@@ -561,9 +671,10 @@ function App({ review }: { review: Review }) {
     if (sel !== i) push((h) => [...h, sel]);
     pick(i);
     jump(l);
-    mode(!files[i].stats || !!l);
+    mode(!files[i].stats || l > 0);
     query(null);
     if (recenter && !ids.has(i)) center(i);
+    if (!files[i].stats) setOverview(false);
     setHover(null);
     fold((prev) => {
       const next = new Map(prev);
@@ -602,12 +713,20 @@ function App({ review }: { review: Review }) {
       if (search !== null || help || e.ctrlKey || e.metaKey) return;
       if (e.key === "r") reviewed();
       if (e.key === "?") show(true);
-      if (e.key === "f") center(sel);
+      if (e.key === "o" && changes.length) {
+        setOverview(!overview);
+        expand(false);
+      }
+      if (e.key === "f") {
+        center(sel);
+        setOverview(false);
+      }
       if (e.key === "j" || e.key === "k") {
-        const n = changes.length;
+        const queue = ranked ? order.map((r) => r.i) : changes;
+        const n = queue.length;
         if (n)
           open(
-            changes[(changes.indexOf(sel) + (e.key === "j" ? 1 : -1) + n) % n],
+            queue[(queue.indexOf(sel) + (e.key === "j" ? 1 : -1) + n) % n],
             0,
             true,
           );
@@ -616,6 +735,14 @@ function App({ review }: { review: Review }) {
     window.addEventListener("keydown", handle);
     return () => window.removeEventListener("keydown", handle);
   });
+  const [ranked, rank] = useState(false);
+  const order = useMemo(
+    () =>
+      changes
+        .map((i) => priority(files, links, i))
+        .sort((a, b) => b.rank - a.rank || b.reach - a.reach || a.i - b.i),
+    [changes, files, links],
+  );
   const [allFiles, setAll] = useState(false);
   const [collapsed, fold] = useState(new Map<string, boolean>());
   useEffect(() => {
@@ -725,7 +852,7 @@ function App({ review }: { review: Review }) {
               files[i].status
             }
           >
-            {ids.has(i) ? (
+            {(overview ? files[i].stats : ids.has(i)) ? (
               <span className="refCode">{refCode(i)}</span>
             ) : (
               <FileCode2 />
@@ -823,49 +950,103 @@ function App({ review }: { review: Review }) {
             <header>
               <select
                 aria-label="Files to show"
-                value={allFiles ? "all" : "changed"}
-                onChange={(e) => setAll(e.target.value === "all")}
+                value={ranked ? "priority" : allFiles ? "all" : "changed"}
+                onChange={(e) => {
+                  rank(e.target.value === "priority");
+                  setAll(e.target.value === "all");
+                }}
               >
                 <option value="changed">Review files</option>
+                <option value="priority">Review first</option>
                 <option value="all">All files</option>
               </select>
               <span className="badge">
-                {allFiles
-                  ? files.length
-                  : changes.length +
-                    [...ids].filter((i) => !files[i].stats).length}
+                {ranked
+                  ? changes.length
+                  : allFiles
+                    ? files.length
+                    : changes.length +
+                      [...ids].filter((i) => !files[i].stats).length}
               </span>
             </header>
-            {renderTree(root)}
+            {ranked ? (
+              <div className="ranking">
+                <p>Heuristic order · all changes included</p>
+                {order.map(({ i, reasons, rank }) => (
+                  <button
+                    key={i}
+                    title={files[i].path}
+                    onClick={() => open(i, 0, true)}
+                    onMouseEnter={() => setHover(i)}
+                    onMouseLeave={() => setHover(null)}
+                    className={
+                      (sel === i ? "selected " : "") +
+                      (hover === i ? "linked " : "") +
+                      "priority p" +
+                      rank
+                    }
+                  >
+                    <span className="refCode">{refCode(i)}</span>
+                    <div className="grow">
+                      <b>{basename(files[i])}</b>
+                      <div>{reasons.join(" · ")}</div>
+                    </div>
+                    {done.includes(i) && <CheckCircle2 />}
+                  </button>
+                ))}
+              </div>
+            ) : (
+              renderTree(root)
+            )}
           </aside>
         )}
         {!wide && (
-          <ReactFlowProvider>
-            <Graph
-              {...{
-                files,
-                links,
-                ids,
-                select: sel,
-                open,
-                depth,
-                setDepth: (n: number) => {
-                  center(sel);
-                  changeDepth(n);
-                },
-                context,
-                toggleContext: () => {
-                  center(sel);
-                  showContext(!context);
-                },
-                hover,
-                setHover,
-                focusOn: () => {
-                  center(sel);
-                  showContext(true);
-                },
-              }}
-            />
+          <ReactFlowProvider key={overview ? "all" : "local"}>
+            {overview ? (
+              <Overview
+                files={files}
+                links={links}
+                changes={changes}
+                done={done}
+                choose={(i) => open(i, 0, true)}
+                local={(i) => {
+                  open(i);
+                  center(i);
+                  setOverview(false);
+                }}
+                select={sel}
+                hover={hover}
+                setHover={setHover}
+              />
+            ) : (
+              <Graph
+                overview={() => setOverview(true)}
+                canOverview={!!changes.length}
+                {...{
+                  files,
+                  links,
+                  ids,
+                  select: sel,
+                  open,
+                  depth,
+                  setDepth: (n: number) => {
+                    center(sel);
+                    changeDepth(n);
+                  },
+                  context,
+                  toggleContext: () => {
+                    center(sel);
+                    showContext(!context);
+                  },
+                  hover,
+                  setHover,
+                  focusOn: () => {
+                    center(sel);
+                    showContext(true);
+                  },
+                }}
+              />
+            )}
           </ReactFlowProvider>
         )}
         <article className={wide ? "wide" : ""}>
@@ -981,7 +1162,8 @@ function App({ review }: { review: Review }) {
                   "R    Toggle reviewed",
                   "F    Recenter on selection",
                   "Esc    Close overlay or expanded code",
-                  "Double-click a node or zoom in to reveal symbols.",
+                  "O    Toggle whole PR overview",
+                  "Double-click a node for symbols, then again for edits.",
                   "Select a symbol to jump to source.",
                   "Edges are inferred from names and literal ROS topics.",
                 ].map((s) => (

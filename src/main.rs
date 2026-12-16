@@ -19,6 +19,7 @@ fn git(a: &[&str]) -> String {
     String::from_utf8_lossy(&r.stdout).into_owned()
 }
 mod repository;
+mod signals;
 fn topic_pattern() -> Regex {
     Regex::new(r#"create_(publisher|subscription)\s*(?:<\s*([\w:.]+)\s*>\s*\(|\(\s*([\w:.]+)\s*,)\s*["']([^"']+)["']"#).unwrap()
 }
@@ -31,12 +32,39 @@ fn walk(
     depth: usize,
     ros: &Regex,
     topics: &mut Vec<Value>,
+    imports: &mut Vec<String>,
 ) {
     if depth > 256 {
         return;
     }
     let raw = || &s[n.byte_range()];
     match n.kind() {
+        "preproc_include" => {
+            if let Some(path) = n.child_by_field_name("path") {
+                if matches!(path.kind(), "string_literal" | "system_lib_string") {
+                    imports.push(s[path.byte_range()].to_owned());
+                }
+            }
+        }
+        "import_statement" | "import_from_statement" => {
+            let module = n
+                .child_by_field_name("module_name")
+                .map(|m| &s[m.byte_range()])
+                .unwrap_or("");
+            if !module.trim_matches('.').is_empty() {
+                imports.push(module.to_owned())
+            }
+            let mut cursor = n.walk();
+            for entry in n.children_by_field_name("name", &mut cursor) {
+                let name = entry.child_by_field_name("name").unwrap_or(entry);
+                let separator = if module.is_empty() || module.ends_with('.') {
+                    ""
+                } else {
+                    "."
+                };
+                imports.push(format!("{module}{separator}{}", &s[name.byte_range()]));
+            }
+        }
         "class_definition" | "class_specifier" | "struct_specifier" | "function_definition" => {
             if let Some(mut name) = n
                 .child_by_field_name("name")
@@ -85,13 +113,29 @@ fn walk(
     }
     let mut cur = n.walk();
     for child in n.named_children(&mut cur) {
-        walk(child, s, out, calls, caller, depth + 1, ros, topics)
+        walk(
+            child,
+            s,
+            out,
+            calls,
+            caller,
+            depth + 1,
+            ros,
+            topics,
+            imports,
+        )
     }
 }
+#[cfg(test)]
 fn analyze(path: &str, s: &str, ros: &Regex) -> Value {
+    analyze_blob(path, s, ros, false)
+}
+fn analyze_blob(path: &str, s: &str, ros: &Regex, compare: bool) -> Value {
+    let mut digest = Value::Null;
     let mut symbols = vec![];
     let mut calls = vec![];
     let mut topics = vec![];
+    let mut imports = vec![];
     if path.ends_with(".msg") {
         for (i, l) in s.lines().enumerate() {
             let mut parts = l.split('#').next().unwrap().split_whitespace();
@@ -109,6 +153,9 @@ fn analyze(path: &str, s: &str, ros: &Regex) -> Value {
             })
             .unwrap();
         if let Some(t) = parser.parse(s, None) {
+            if compare {
+                digest = signals::fingerprint(t.root_node(), s)
+            }
             walk(
                 t.root_node(),
                 s,
@@ -118,10 +165,11 @@ fn analyze(path: &str, s: &str, ros: &Regex) -> Value {
                 0,
                 ros,
                 &mut topics,
+                &mut imports,
             )
         }
     }
-    json!({"symbols":symbols,"calls":calls,"topics":topics})
+    json!({"symbols":symbols,"calls":calls,"topics":topics,"imports":imports,"digest":digest})
 }
 fn main() {
     let args: Vec<_> = env::args().skip(1).filter(|a| a != "review").collect();
@@ -198,6 +246,25 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn static_imports() {
+        let r = topic_pattern();
+        let cpp = analyze(
+            "a.cpp",
+            "#include <pkg/a.h>\n// #include <fake.h>\n#include HEADER\n",
+            &r,
+        );
+        assert_eq!(cpp["imports"], json!(["<pkg/a.h>"]));
+        let py = analyze(
+            "a.py",
+            "import lib as l, core\nfrom . import x\nfrom ..api import item as y\n",
+            &r,
+        );
+        assert_eq!(
+            py["imports"],
+            json!(["lib", "core", ".x", "..api", "..api.item"])
+        );
+    }
     #[test]
     fn python_calls() {
         let v = analyze(

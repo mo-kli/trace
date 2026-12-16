@@ -55,6 +55,27 @@ Run the same review command from the parent repository. Trace compares the exact
 
 After building with `cargo build --locked`, run `python3 tests/submodules.py` for local integration tests. To include browser checks, install Playwright for Python and set `TRACE_BROWSER_TEST` to a Chromium executable path.
 
+## See the whole change
+
+Press **O** or choose **Overview** to see all changed files across the repository and its submodules. Each cluster groups changed files connected by inferred links, ignoring direction. Unchanged intermediaries do not merge clusters. A separate list includes unlinked files. For groups above 32 files, the diagram becomes a sample of up to 200 status dots. The scrollable list still contains every member.
+
+[Overview screenshot](docs/overview.png) · [Inline edits screenshot](docs/zoom.png)
+
+Select a file to inspect its diff. Use its arrow to open the focused neighborhood. The meter shows relative edit volume on a logarithmic scale with green additions and red deletions. Exact totals sit alongside it. Double-click a focused card to zoom to symbols, then again for a preview of the first 100 changed lines. Select an edit to jump directly to the patch, including removed lines. Scroll or pinch to zoom continuously.
+
+## Review first
+
+Select **Review first** in the sidebar. J/K follow the displayed order. This optional heuristic queue includes every changed file. The order uses the following tiers, with more incoming files first within each tier.
+
+1. ROS message files, decision logic, declarations and decorators
+2. Detected state, call or output edits
+3. Other edits, including unsupported or unparsed files
+4. Matching parsed syntax after excluding comments
+
+For modified C++ and Python files, Trace compares fingerprints of syntax structure and leaf tokens in both committed versions. Parse errors do not qualify for the last tier. A matching fingerprint cannot prove equivalent behavior. For example, comments may carry tooling directives and whitespace can affect macros. Configuration, generated code, renames and tests can be consequential. Trace does not mark them reviewed automatically. Hunk labels with a question mark are separate, lightweight text matches and may match comments or literals.
+
+Reach counts distinct linked files in the head graph. ROS messages count publishers and subscribers. Other files count incoming edges. Edges can represent imports, inferred calls, dependencies or file pairings. Their presence does not establish runtime reachability. Check Connections for labels such as header, header name, imports, test import, test name and type stub. These come from static include/import extraction and path conventions. Compiler-backed resolution and dynamic imports are not yet supported.
+
 ## Navigation
 
 The default graph starts from one changed file. It searches up to four hops in either direction and keeps one shortest path to each reachable change within a 12-file budget. Dashed cards show unchanged context, including shared callers or dependencies. Edges retain their direction. A path need not represent a runtime call chain. Unrelated changes remain in the sidebar.
@@ -63,16 +84,16 @@ The default graph starts from one changed file. It searches up to four hops in e
 - **Context** includes nearby unchanged files. The nearby count includes direct neighbors outside the view. **Connections** lists all inferred links for the selected file even when the graph is full. Review unchanged consumers here when changing interfaces.
 - Parallel arrows in the same direction share a label. On busy graphs, hover a card to see its edge labels. **Fit graph** shows the whole current neighborhood.
 
-- Drag to pan, scroll to zoom, or use the canvas controls. The hop selector changes neighborhood depth. Expand selected extends the neighborhood. Zoom past 117% to see symbols.
+- Drag to pan, scroll to zoom, or use the canvas controls. The hop selector changes neighborhood depth. Zoom past 117% to see symbols and 155% for inline edits.
 - Ctrl/Cmd+K searches indexed symbols and all tracked paths. J/K step through changes, R toggles review, F centers the graph on the selected file and ? shows shortcuts.
 - Connections lists adjacent files and local calls. Click a local call site or definition to inspect the corresponding line. Source displays the head file, or the base for a deletion.
 
-## Phase 1 boundaries
+## Current boundaries
 
-Rust and Tree-sitter index Python, C++ and common header files. React, TypeScript, React Flow and Dagre handle graph navigation. A windowed source viewer highlights visible lines. The graph shows a bounded neighborhood of up to 12 files. Use search and Connections to reach others. Source and patches load on selection. Initial indexing is synchronous and repeated on startup. Files above 2 MB skip syntax analysis. Very large individual files still load into memory.
+Rust and Tree-sitter index Python, C++ and common header files. React, TypeScript, React Flow and Dagre handle graph navigation. A windowed source viewer highlights visible lines. The graph shows a bounded neighborhood of up to 12 files. Use search and Connections to reach others. Source and patches load on selection or close zoom. Initial indexing is synchronous and repeated on startup. Files above 2 MB skip syntax analysis. Very large individual files still load into memory.
 
 Nodes represent files, labeled with the first class where available. Edges are inferred in the head revision by unique short names and literal ROS 2 publisher/subscription topics. A message node groups uses of a matching type across topics. Check topic labels before assuming a runtime path. Dynamic topics, aliases, overloaded functions, remappings and similarly named symbols can produce missing or incorrect links. Signature comparisons match by name within a file. Message field comparisons track names and types. Use the patch for order, constants, defaults and other details. Trace does not yet verify field accesses, resolve full types or perform runtime analysis.
 
 After frontend edits rerun npm run build followed by cargo build. The parser tests run with cargo test after the frontend build.
 
-Run the graph selection tests with `node --experimental-strip-types --test tests/graph.mjs` on Node 22.6 or later.
+Run the graph selection tests with `node --experimental-strip-types --test tests/*.mjs` on Node 22.6 or later.

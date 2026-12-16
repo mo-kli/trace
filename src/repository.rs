@@ -227,7 +227,7 @@ impl Index {
             let mut before = json!([]);
             if matches!(
                 Path::new(path).extension().and_then(|e| e.to_str()),
-                Some("py" | "cpp" | "cc" | "cxx" | "h" | "hpp" | "msg")
+                Some("py" | "cpp" | "cc" | "cxx" | "h" | "hpp" | "hh" | "hxx" | "msg")
             ) {
                 for id in std::iter::once(oid).chain(old.get(path).filter(|x| *x != oid)) {
                     writeln!(batch.stdin.as_mut().unwrap(), "{id}").unwrap();
@@ -250,14 +250,25 @@ impl Index {
                     }
                     let mut buf = vec![0; size + 1];
                     reader.read_exact(&mut buf).unwrap();
-                    let info = analyze(path, &String::from_utf8_lossy(&buf[..size]), ros);
+                    let mut info = analyze_blob(
+                        path,
+                        &String::from_utf8_lossy(&buf[..size]),
+                        ros,
+                        old.contains_key(path)
+                            && new.contains_key(path)
+                            && stats.contains_key(path),
+                    );
+                    let digest = info.as_object_mut().unwrap().remove("digest").unwrap();
                     if id == oid {
-                        data = info
+                        data = info;
+                        data["digest"] = digest;
                     } else {
+                        data["signals"] = json!(signals::compare(&digest, &data["digest"]));
                         before = info["symbols"].clone()
                     }
                 }
             }
+            data.as_object_mut().unwrap().remove("digest");
             data["before"] = before;
             data["path"] = json!(format!("{prefix}{path}"));
             data["stats"] = json!(stats.get(path));

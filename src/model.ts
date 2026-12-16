@@ -1,3 +1,4 @@
+import { related } from "./related";
 export type Sym = {
   name: string;
   kind: string;
@@ -10,6 +11,8 @@ export type FileInfo = {
   stats: [string, string] | null;
   symbols: Sym[];
   before: Sym[];
+  imports?: string[];
+  signals?: string[];
   calls: [string, number | null, number][];
   topics: [string, string, string, number][];
 };
@@ -80,6 +83,7 @@ export function index(files: FileInfo[]) {
         for (const p of publishers.get(topic) || []) link(p, i, topic);
     }
   });
+  for (const { from, to, label } of related(files)) link(from, to, label);
   const adjacency = files.map(() => [] as typeof links);
   for (const edge of links) {
     adjacency[edge.from].push(edge);

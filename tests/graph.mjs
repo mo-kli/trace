@@ -64,3 +64,37 @@ test("bundles parallel connections and preserves reverse direction", () => {
     { from: 1, to: 0, labels: ["status"] },
   ]);
 });
+import { clusters, changedLines } from "../src/graph.ts";
+test("overview includes disconnected clusters and unlinked changes without joining through unchanged code", () => {
+  const [, links] = graph(
+    6,
+    [
+      [1, 0],
+      [1, 2],
+      [2, 3],
+      [3, 4],
+    ],
+    [0, 1, 3, 4, 5],
+  );
+  assert.deepEqual(clusters([0, 1, 3, 4, 5], links), {
+    groups: [
+      [0, 1],
+      [3, 4],
+    ],
+    isolated: [5],
+  });
+});
+test("inline edits preserve diff offsets across hunks", () => {
+  const rows = changedLines(
+    "--- a\n+++ b\n@@ -1 +1 @@\n-foo\n+bar\n@@ -20 +20 @@\n-baz\n+qux",
+  );
+  assert.deepEqual(
+    rows.map((r) => [r.line, r.offset]),
+    [
+      [1, 1],
+      [1, 2],
+      [20, 4],
+      [20, 5],
+    ],
+  );
+});

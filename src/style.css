@@ -701,3 +701,205 @@ aside .file {
 .react-flow__edge-text {
   pointer-events: none;
 }
+.graphBar .mode[aria-current],
+.graphBar .mode[aria-pressed="true"] {
+  color: var(--mint);
+  background: #193433;
+}
+.graphBar .mode {
+  padding: 6px;
+  border-radius: 6px;
+}
+.canvas .card,
+.canvas .card:has(.symbols) {
+  height: 134px;
+  overflow: hidden;
+}
+.cardTotals {
+  margin: 4px 11px 0;
+  padding-top: 8px;
+  border-top: var(--border);
+  color: #9aaac3;
+}
+.delta {
+  font: 11px monospace;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.meter {
+  display: flex;
+  flex: 1;
+  gap: 2px;
+  height: 10px;
+}
+.meter span {
+  flex: 1;
+  border-radius: 1px;
+}
+.snippet,
+.canvas .card .symbols {
+  max-height: 95px;
+  overflow: auto;
+  margin-top: 8px;
+  animation: enter 0.22s ease-out;
+}
+@keyframes enter {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+.snippet button {
+  font: 10px/16px monospace;
+  white-space: pre;
+  padding: 1px 5px;
+  width: 100%;
+  border-radius: 0;
+  text-align: left;
+  gap: 6px;
+}
+.snippet button span {
+  width: 24px;
+  color: #a6b0bd;
+  text-align: right;
+  flex-shrink: 0;
+}
+.snippet code {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.snippet button:hover {
+  background: #34536b;
+}
+.jumped {
+  outline: 1px solid var(--mint);
+  outline-offset: -1px;
+}
+.overview .react-flow__node-default {
+  width: 330px !important;
+}
+.overview .legend {
+  white-space: nowrap;
+}
+.island {
+  height: 306px;
+  background: #151e2b;
+  color: #d9e3f3;
+  border: 1px solid #35445a;
+  border-radius: 13px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 6px 16px #0003;
+}
+.island.lit {
+  border-color: #59c9b3;
+}
+.islandTitle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  font-size: 12px;
+  border-bottom: var(--border);
+}
+.islandTitle b {
+  font-size: 14px;
+}
+.islandTitle span {
+  color: #92a5ba;
+}
+.island .diagram,
+.matrix {
+  width: 100%;
+  height: 90px;
+  padding: 6px;
+  background: #101824;
+  flex-shrink: 0;
+}
+.diagram g {
+  cursor: pointer;
+}
+.matrix {
+  display: flex;
+  gap: 3px;
+  flex-wrap: wrap;
+  overflow: hidden;
+}
+.matrix button {
+  padding: 1px;
+}
+.islandFiles {
+  flex: 1;
+  overflow: auto;
+}
+.islandRow,
+.islandRow button {
+  display: flex;
+  align-items: center;
+  text-align: left;
+  gap: 6px;
+}
+.islandRow {
+  padding: 1px 5px;
+}
+.islandRow button:first-child {
+  flex: 1;
+  min-width: 0;
+}
+.islandRow.lit {
+  background: #203b3e;
+  color: #a6f1dc;
+}
+.islandRow .meter {
+  width: 56px;
+  flex: none;
+  gap: 1px;
+}
+.islandRow .delta {
+  gap: 4px;
+}
+.explore {
+  color: #6edfc5;
+  background: #1a2936;
+  border-radius: 0;
+  justify-content: center;
+}
+.hint {
+  background: #44385c;
+  color: #e3c9ff;
+  font: 11px system-ui;
+  padding: 3px 6px;
+  border-radius: 4px;
+  margin-left: 5px;
+}
+.priority {
+  width: 100%;
+  padding: 11px;
+  text-align: left;
+  align-items: flex-start;
+  font-size: 13px;
+  border-bottom: var(--border);
+}
+.priority .grow div,
+.ranking p {
+  font-size: 11px;
+  white-space: normal;
+  color: #a6b5c9;
+  line-height: 1.55;
+  margin-top: 3px;
+}
+.priority .grow b {
+  display: block;
+}
+.priority.p3 .grow div {
+  color: #fac88c;
+}
+.priority.p0 .grow div {
+  color: #96cdbc;
+}
+.priority.linked {
+  outline: 1px solid var(--mint);
+  outline-offset: -2px;
+}
