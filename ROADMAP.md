@@ -13,3 +13,4 @@ Continue in order from the first unchecked item. Keep the Git-only workflow usab
 - [ ] 9. Provide procedural evidence and PR drafts for every stack layer. Support optional coding-agent enrichment through MCP, with explicit publication.
 Verified in Chromium on 400 files. Flow → Graph and Back restored 100% cluster zoom. Forward returned to Focus. History is in-session and does not restore the internal Flow step.
 Steps 2–5. Pane width and stars survived reload, Next advanced progress on 401 files. Architecture uses a searchable edge comparison with clickable endpoints, tested for replaced calls. Layout uses the main file stem as cluster name.
+Stack refinement verified with a 401-file Chromium export. 12 local layers reproduce HEAD. Tests cover a dirty index and branch collisions.

@@ -14,7 +14,7 @@ export function groupChanges(files: FileInfo[], links: Link[][]) {
             e.label,
           )
             ? 12
-            : /\.msg$/.test(files[i].path + files[e.to].path) ||
+            : files[e.to].path.endsWith(".msg") ||
                 files[i].path.endsWith(".msg")
               ? 8
               : e.label.endsWith("()")
@@ -24,6 +24,26 @@ export function groupChanges(files: FileInfo[], links: Link[][]) {
         }),
     )
     .sort((a, b) => b.score - a.score);
+  // Group sibling callers together before joining a high fan-in provider.
+  const siblings = new Map<string, number[]>();
+  for (const i of ids) {
+    const outbound = links[i].filter((e) => e.from === i && owner.has(e.to));
+    if (
+      !outbound.length ||
+      outbound.some((e) => e.to !== outbound[0].to) ||
+      links[outbound[0].to].length < 12
+    )
+      continue;
+    const path = files[i].path;
+    const key = JSON.stringify([
+      path.slice(0, path.lastIndexOf("/") + 1),
+      outbound[0].to,
+    ]);
+    let chunk = siblings.get(key);
+    if (!chunk || chunk.length >= 100) siblings.set(key, (chunk = []));
+    chunk.push(i);
+    owner.set(i, chunk);
+  }
   for (const e of edges) {
     const a = owner.get(e.from)!,
       b = owner.get(e.to)!;
@@ -79,13 +99,11 @@ export function plan(review: Review, groups: number[][], links: Link[][]) {
       stats: files[i].stats,
       signals: files[i].signals,
       topics: files[i].topics,
-      related: links[i]
-        .slice(0, 20)
-        .map((e) => ({
-          label: e.label,
-          path: files[e.from === i ? e.to : e.from].path,
-          withinGroup: members.has(e.from === i ? e.to : e.from),
-        })),
+      related: links[i].slice(0, 20).map((e) => ({
+        label: e.label,
+        path: files[e.from === i ? e.to : e.from].path,
+        withinGroup: members.has(e.from === i ? e.to : e.from),
+      })),
     }));
     return {
       title:
