@@ -368,3 +368,67 @@ export function clusterLayout(
     height: Math.ceil(hubs.length / cols) * cellH,
   };
 }
+
+// Assign each patch line once, even when several statements share a line.
+// Pair replacements in order. A removal without a surviving line is a
+// gap before the next statement, never evidence that statement was edited.
+export function flowChanges(
+  patch: string,
+  deleted: boolean,
+  steps: { line: number; end: number }[],
+  reachable: Set<number>,
+  last: number,
+) {
+  const ids = [...reachable]
+    .filter((i) => steps[i].line)
+    .sort(
+      (a, b) => steps[a].line - steps[b].line || steps[a].end - steps[b].end,
+    );
+  const counts = steps.map(() => ({ added: 0, removed: 0, gap: 0 }));
+  const first = steps[ids[0]].line;
+  let old = 0,
+    head = 0,
+    removed = 0;
+  function mark(line: number, kind: "added" | "removed" | "gap", amount = 1) {
+    if (line < first || line > last) return;
+    const i =
+      ids.find((i) => steps[i].line <= line && steps[i].end >= line) ??
+      ids.find((i) => steps[i].line > line) ??
+      ids[ids.length - 1];
+    counts[i][kind] += amount;
+  }
+  function flush() {
+    if (removed) mark(head, "gap", removed);
+    removed = 0;
+  }
+  for (const row of patch.split("\n")) {
+    const h = row.match(/^@@ -(\d+)(?:,\d+)? \+(\d+)/);
+    if (h) {
+      flush();
+      old = +h[1];
+      head = +h[2];
+      continue;
+    }
+    if (!head && !old) continue;
+    if (row.startsWith("-")) {
+      if (deleted) mark(old, "removed");
+      else removed++;
+      old++;
+    } else if (row.startsWith("+")) {
+      if (!deleted) {
+        mark(head, "added");
+        if (removed) {
+          mark(head, "removed");
+          removed--;
+        }
+      }
+      head++;
+    } else if (row.startsWith(" ")) {
+      flush();
+      old++;
+      head++;
+    }
+  }
+  flush();
+  return counts;
+}

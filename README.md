@@ -57,7 +57,7 @@ After building with `cargo build --locked`, run `python3 tests/submodules.py` fo
 
 ## See the whole change
 
-Press **O** or choose **Overview** to see all changed files across the repository and its submodules. Each cluster groups changed files connected by inferred links, ignoring direction. Unchanged intermediaries do not merge clusters. A separate list includes unlinked files. For groups above 32 files, the diagram becomes a grid of status marks, one per file.
+Multi-file reviews start in Overview. Press **O** or choose **Overview** to see all changed files across the repository and its submodules. Each cluster groups changed files connected by inferred links, ignoring direction. Unchanged intermediaries do not merge clusters. A separate list includes unlinked files. For groups above 32 files, the diagram becomes a grid of status marks, one per file.
 
 [Overview screenshot](docs/overview.png) · [Inline edits screenshot](docs/zoom.png)
 
@@ -68,7 +68,7 @@ Select a file to inspect its diff. Use its arrow to open the focused neighborhoo
 Choose **Explore cluster** for the entire connected group. The sidebar, J/K navigation and Review first follow that cluster. The PR progress bar remains global. The arrow beside an individual file opens its local Focus view instead.
 
 - **Hubs** opens by default above 12 files. Each card counts every file assigned to that neighborhood, including the hub itself. Each square represents one file, with blue for modified, green for added and red for deleted. Direct links count distinct neighbors of the hub within the cluster, including links across neighborhood boundaries. A thicker line between cards represents more distinct file pairs crossing that boundary.
-- Click a hub or zoom into it to enter Focus directly. Zoom out below 44% in Focus to return to the cluster. **Files** fits all members on one canvas in rings around their hubs, ordered by breadth-first traversal. Click a file in the sidebar to locate it. Use **Locate file** to zoom to the current selection. Large fan-outs highlight neighbors instead of drawing a dense set of arrows.
+- Click a hub or zoom into it to see [every file counted on its card](docs/neighborhood.png). Hover to preview links and click to highlight a file. Zoom farther to reveal symbols and inline edits at the same positions. Click an edit to open the diff. **Hubs** restores the whole cluster. Zoom out below 44% in Focus to return to the cluster. **Files** fits all members on one canvas in rings around their hubs, ordered by breadth-first traversal. Click a file in the sidebar to locate it. Use **Locate file** to zoom to the current selection. Large fan-outs highlight neighbors instead of drawing a dense set of arrows.
 - **Focus** opens a 12-file neighborhood around the selection. Return with **Cluster**. **Overview** returns to the whole PR.
 
 Trace combines normalized weighted PageRank (60%, damping 0.85) and weighted degree (40%) on the undirected change graph. Structural links such as imports get weight 0.12 versus 1 for calls and topics. The strongest link per pair wins. Behavioral evidence scales the result. Changed decisions and ROS nodes are favored over pure enum modules, import-only targets and cosmetic edits. It selects up to nine hubs, rewarding distance and additional coverage. Each file belongs to its nearest hub by hop count. Earlier seeds win ties. This is a navigation aid based on inferred links. A low hub score does not imply a safe change. Review first keeps its own ordering.
@@ -77,7 +77,7 @@ Trace combines normalized weighted PageRank (60%, damping 0.85) and weighted deg
 
 ## Function flow and ROS impact
 
-Choose **Flow** beside Source on a C++ or Python file, then choose a function. Branches, early returns, simple loops and jumps are derived on demand from the syntax tree. Click a step to open its source. Edited marks correspond to added lines in the head patch (removed lines for a deleted file). [Example flowchart](docs/flow.png)
+Choose **Flow** beside Source on a C++ or Python file, then choose a function. Branches, early returns, simple loops and jumps are derived on demand from the syntax tree. Click a step to open its source. Green, amber and red outlines indicate additions, replacements and removals. Counts show mapped lines. **Next** zooms to each changed step. Deleted lines are paired with replacements in patch order or marked “near” a surviving step. Mapping is approximate at function boundaries and for statements sharing a line. [Example flowchart](docs/flow.png)
 
 This is an approximate statement-level view. Complex constructs such as switch, exception handlers and nested callbacks may be shown as single steps. It does not model every execution path, exception or loop update. Functions over 200 steps are excluded.
 

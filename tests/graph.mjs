@@ -178,3 +178,36 @@ test("an imported enum remains reachable without eclipsing a changed decision", 
   );
   assert.equal(layout.owner.size, 80);
 });
+
+import { flowChanges } from "../src/graph.ts";
+test("flow pairs replacements and anchors deletion gaps without duplicating lines", () => {
+  const steps = [1, 2, 3, 3].map((line) => ({ line, end: line }));
+  const counts = flowChanges(
+    "@@ -1,3 +1,3 @@\n fn\n-old\n+new\n keep",
+    false,
+    steps,
+    new Set([0, 1, 2, 3]),
+    3,
+  );
+  assert.deepEqual(counts[1], { added: 1, removed: 1, gap: 0 });
+  const gaps = flowChanges(
+    "@@ -1,4 +1,3 @@\n fn\n keep\n-removed\n return",
+    false,
+    steps,
+    new Set([0, 1, 2, 3]),
+    3,
+  );
+  assert.equal(gaps[2].gap, 1);
+  assert.equal(gaps[3].gap, 0);
+  const deleted = flowChanges(
+    "@@ -1,3 +0,0 @@\n-fn\n-keep\n-return",
+    true,
+    steps,
+    new Set([0, 1, 2, 3]),
+    3,
+  );
+  assert.deepEqual(
+    deleted.map((c) => c.removed),
+    [1, 1, 1, 0],
+  );
+});

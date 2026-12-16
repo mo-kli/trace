@@ -16,7 +16,7 @@ import {
 import "@xyflow/react/dist/style.css";
 import { neighborhood, connections, refCode } from "./graph";
 import { Overview, Delta } from "./Overview";
-import { changedLines } from "./graph";
+import { changedLines, flowChanges } from "./graph";
 import dagre from "dagre";
 import {
   GitBranch,
@@ -85,6 +85,7 @@ type Chart = {
   steps: { kind: string; text: string; line: number; end: number }[];
   edges: [number, number, string][];
   entry: number;
+  last: number;
   patch: string;
   error?: string;
 };
@@ -108,6 +109,7 @@ function FunctionFlow({
       functions.reduce((idx, s, j) => (s.line <= line ? j : idx), 0),
     ),
   );
+  const [cursor, setCursor] = useState(-1);
   const [data, set] = useState<Chart | null>();
   const flow = useReactFlow();
   useEffect(() => {
@@ -123,9 +125,6 @@ function FunctionFlow({
   }, [id, k]);
   const graph = useMemo(() => {
     if (!data?.steps) return null;
-    const edits = changedLines(data.patch).filter(
-      (r) => r.sign === (file.status === "Deleted" ? "-" : "+"),
-    );
     const reachable = new Set([data.entry]);
     for (const n of reachable)
       for (const [a, b] of data.edges) if (a === n) reachable.add(b);
@@ -160,10 +159,25 @@ function FunctionFlow({
         style: { stroke: color, strokeWidth: 1.6 },
       };
     });
+    const counts = flowChanges(
+      data.patch,
+      file.status === "Deleted",
+      data.steps,
+      reachable,
+      data.last,
+    );
+    const changes = [...reachable]
+      .filter((i) => {
+        const c = counts[i];
+        return c.added + c.removed + c.gap;
+      })
+      .sort((a, b) => data.steps[a].line - data.steps[b].line);
     const nodes = [...reachable].map((i) => {
       const n = data.steps[i],
         pos = g.node(String(i));
-      const changed = edits.some((r) => r.line >= n.line && r.line <= n.end);
+      const { added, removed, gap } = counts[i];
+      const minus = removed + gap;
+      const changed = added + minus > 0;
       const text = n.kind === "Entry" ? functions[k].signature : n.text;
       return {
         id: String(i),
@@ -171,12 +185,27 @@ function FunctionFlow({
         data: {
           label: (
             <div
-              className={"step " + n.kind + (changed ? " touched" : "")}
-              title={text}
+              className={
+                "step " +
+                n.kind +
+                (changed
+                  ? " touched " +
+                    (added ? (minus ? "mixed" : "insert") : "remove")
+                  : "")
+              }
+              title={
+                text + (gap ? "\n" + gap + " lines removed near this step" : "")
+              }
             >
               <div>
                 {n.kind} {n.line ? " · L" + n.line : ""}{" "}
-                {changed ? " · edited" : ""}
+                {changed && (
+                  <strong className="stepStats">
+                    {gap > 0 && "near "}
+                    {added > 0 && <span>+{added}</span>}{" "}
+                    {minus > 0 && <b>−{minus}</b>}
+                  </strong>
+                )}
               </div>
               <code>{text}</code>
             </div>
@@ -184,7 +213,13 @@ function FunctionFlow({
         },
       };
     });
-    return { edges, nodes };
+    return {
+      edges,
+      nodes,
+      changes,
+      added: counts.reduce((s, c) => s + c.added, 0),
+      removed: counts.reduce((s, c) => s + c.removed + c.gap, 0),
+    };
   }, [data, file, k]);
   return (
     <section>
@@ -197,7 +232,10 @@ function FunctionFlow({
           aria-label="Function"
           style={{ maxWidth: "65%" }}
           value={k}
-          onChange={(e) => pick(+e.target.value)}
+          onChange={(e) => {
+            setCursor(-1);
+            pick(+e.target.value);
+          }}
         >
           {functions.map((s, i) => (
             <option key={i} value={i}>
@@ -205,6 +243,40 @@ function FunctionFlow({
             </option>
           ))}
         </select>
+        {graph &&
+          (graph.changes.length ? (
+            <button
+              className="mode"
+              title="Zoom to next changed step"
+              onClick={() => {
+                const next = (cursor + 1) % graph.changes.length;
+                const id = graph.changes[next];
+                const pos = graph.nodes.find(
+                  (n) => n.id === String(id),
+                )!.position;
+                flow.setCenter(pos.x + 113, pos.y + 29, {
+                  zoom: 1.35,
+                  duration: 260,
+                });
+                setCursor(next);
+                go(data!.steps[id].line);
+              }}
+            >
+              <strong className="stepStats">
+                <span>+{graph.added}</span> <b>−{graph.removed}</b>
+              </strong>{" "}
+              {cursor < 0
+                ? graph.changes.length + " changed"
+                : cursor + 1 + " / " + graph.changes.length}{" "}
+              · Next ↓
+            </button>
+          ) : (
+            <small>
+              {data?.patch.startsWith("Patch unavailable")
+                ? "Patch unavailable"
+                : "No mapped changes"}
+            </small>
+          ))}
       </header>
       <div className="canvas">
         {graph ? (
@@ -836,13 +908,13 @@ function App({ review }: { review: Review }) {
     [history, push] = useState<number[]>([]);
   const [cluster, setCluster] = useState<Cluster | null>(null),
     [mapping, mapCluster] = useState(false);
-  const [overview, setOverview] = useState(false);
+  const [overview, setOverview] = useState(changes.length > 1);
   const [context, showContext] = useState(false),
     [depth, changeDepth] = useState(4),
     [hover, setHover] = useState<number | null>(null);
   const current = overview || !mapping ? null : cluster;
   const scoped = overview ? null : cluster;
-  const scope = scoped?.members ?? changes;
+  const scope = current?.subset ?? scoped?.members ?? changes;
   const members = useMemo(() => new Set(scope), [scope]);
   const ids = useMemo(
     () =>
@@ -865,6 +937,8 @@ function App({ review }: { review: Review }) {
     jump(l);
     mode(!files[i].stats || l > 0);
     query(null);
+    if (current?.subset && !members.has(i))
+      setCluster({ ...current, subset: undefined });
     if (cluster && !cluster.members.includes(i)) {
       mapCluster(false);
       setCluster(null);
@@ -1157,7 +1231,11 @@ function App({ review }: { review: Review }) {
                 }}
               >
                 <option value="changed">
-                  {scoped ? "Cluster files" : "Review files"}
+                  {current?.subset
+                    ? "Hub files"
+                    : scoped
+                      ? "Cluster files"
+                      : "Review files"}
                 </option>
                 <option value="priority">Review first</option>
                 <option value="all">All files</option>
@@ -1255,12 +1333,17 @@ function App({ review }: { review: Review }) {
             ) : current ? (
               <ClusterMap
                 cluster={current}
+                scope={(subset) => {
+                  setCluster({ ...current, subset });
+                  setAll(false);
+                }}
                 files={files}
                 links={links}
                 select={sel}
                 hover={hover}
                 setHover={setHover}
-                choose={(i) => open(i)}
+                choose={open}
+                preview={(i, show) => <Preview id={i} open={show} />}
                 focus={(i) => {
                   open(i);
                   center(i);
@@ -1274,6 +1357,7 @@ function App({ review }: { review: Review }) {
                   cluster
                     ? () => {
                         mapCluster(true);
+                        setCluster({ ...cluster, subset: undefined });
                         setAll(false);
                       }
                     : undefined

@@ -1065,3 +1065,88 @@ aside .file {
   color: #ffd593;
   font-size: 12px;
 }
+.step.touched {
+  border: 2px solid var(--edit);
+  background: color-mix(in srgb, var(--edit) 19%, #101927);
+  box-shadow:
+    inset 6px 0 var(--edit),
+    0 0 12px #0005;
+  color: white;
+  padding: 7px 10px 7px 14px;
+}
+.step.insert {
+  --edit: #62dcb7;
+}
+.step.remove {
+  --edit: #ff8897;
+}
+.step.mixed {
+  --edit: #ffc268;
+}
+.stepStats {
+  font: bold 13px monospace;
+  color: #d5dfed;
+}
+.step .stepStats {
+  float: right;
+}
+.stepStats span {
+  color: #78ffce;
+}
+.stepStats b {
+  color: #ff9dad;
+}
+.atlas .tile {
+  border-radius: 8px;
+  overflow: hidden;
+  transition:
+    height 0.17s,
+    margin-top 0.17s;
+}
+.tileHead {
+  width: 100%;
+  height: 100%;
+  background: transparent;
+  padding: 4px 8px;
+  text-align: left;
+}
+.tileHead .grow,
+.tileSymbol {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.tileHead b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tile:has(.tileSymbol:not(:empty)) .tileHead {
+  height: 40px;
+}
+.tile .tileSymbol {
+  margin: 0 6px;
+  font: 10px monospace;
+  color: #bbcff2;
+}
+.atlas .tile.detail {
+  height: 84px;
+  margin-top: -12px;
+}
+.detail .tileHead {
+  height: 23px;
+  font-size: 10px;
+  padding: 2px 4px;
+}
+.detail .tileHead .grow {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.detail .tileHead small {
+  margin: 0;
+  flex-shrink: 0;
+}
+.tile .snippet {
+  margin: 0;
+  max-height: 56px;
+}

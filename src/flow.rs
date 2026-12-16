@@ -122,7 +122,7 @@ pub fn diagram(source: &str, python: bool, ordinal: usize) -> Value {
                 let entry = chart.step(n, "Entry");
                 chart.steps[entry]["end"] = json!(n.start_position().row + 1);
                 chart.edge(entry, first, "");
-                return json!({"steps":chart.steps,"edges":chart.edges,"entry":entry});
+                return json!({"steps":chart.steps,"edges":chart.edges,"entry":entry,"last":n.end_position().row+1});
             }
             count += 1
         }

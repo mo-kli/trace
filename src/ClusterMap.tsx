@@ -4,7 +4,7 @@ import { Maximize, Plus, Minus, Network } from "lucide-react";
 import { clusterLayout, connections, refCode } from "./graph";
 import { FileInfo, index, basename } from "./model";
 
-export type Cluster = { members: number[]; number: number };
+export type Cluster = { members: number[]; number: number; subset?: number[] };
 type Props = {
   cluster: Cluster;
   files: FileInfo[];
@@ -12,8 +12,13 @@ type Props = {
   select: number;
   hover: number | null;
   setHover: (i: number | null) => void;
-  choose: (i: number) => void;
+  choose: (i: number, line?: number) => void;
+  preview: (
+    i: number,
+    open: (id: number, line?: number) => void,
+  ) => React.ReactNode;
   focus: (i: number) => void;
+  scope: (ids?: number[]) => void;
   overview: () => void;
 };
 
@@ -60,7 +65,9 @@ export function ClusterMap({
   hover,
   setHover,
   choose,
+  preview,
   focus,
+  scope,
   overview,
 }: Props) {
   const flow = useReactFlow();
@@ -69,16 +76,22 @@ export function ClusterMap({
     () => clusterLayout(members, links, files),
     [members, links, files],
   );
+  const visible = cluster.subset ?? members;
+  const block = cluster.subset
+    ? layout.blocks.find((b) => b.hub === visible[0])
+    : undefined;
   const routes = useMemo(
-    () => connections(new Set(members), links),
-    [members, links],
+    () => connections(new Set(visible), links),
+    [visible, links],
   );
   const [zoom, setZoom] = useState(1);
-  const [far, setFar] = useState(members.length > 12);
+  const [far, setFar] = useState(!block && members.length > 12);
   const base = useRef(0);
   const scale = Math.min(layout.cellW / 310, layout.cellH / 230);
   const capacity = Math.max(...layout.blocks.map((b) => b.files.length));
-  const active = hover !== null && layout.points.has(hover) ? hover : select;
+  const [pinned, pin] = useState(false);
+  const active =
+    hover !== null && layout.points.has(hover) ? hover : pinned ? select : -1;
   const fit = (duration = 250) =>
     flow.fitBounds(
       { x: 0, y: 0, width: layout.width, height: layout.height },
@@ -88,32 +101,41 @@ export function ClusterMap({
     const p = layout.points.get(id);
     if (p) {
       setFar(false);
-      flow.setCenter(p.x + 92, p.y + 30, { zoom: 1.15, duration: 280 });
+      flow.setCenter(p.x + 92, p.y + 30, {
+        zoom: Math.max(flow.getZoom(), 1.15),
+        duration: 280,
+      });
     }
   }
-  const entering = useRef(false);
   function enter(i: number) {
-    if (entering.current) return;
-    entering.current = true;
-    const center = layout.centers.get(i)!;
-    flow
-      .setCenter(center.x, center.y, {
-        zoom: Math.min(2, base.current * 2.5),
-        duration: 220,
-      })
-      .then(() => focus(i));
+    const group = layout.blocks.find((b) => b.hub === i)!;
+    pin(false);
+    previous.current = i;
+    choose(i);
+    scope(group.files);
+    setFar(false);
+    requestAnimationFrame(() =>
+      flow.fitBounds(group, { padding: 0.1, duration: 280 }),
+    );
+  }
+  function reset(hubs: boolean) {
+    pin(false);
+    scope();
+    setFar(hubs);
+    requestAnimationFrame(() => fit());
   }
   const previous = useRef(select);
   useEffect(() => {
     if (previous.current !== select) {
-      if (far) focus(select);
-      else locate(select);
+      pin(true);
+      locate(select);
     }
     previous.current = select;
   }, [select]);
   const highlighted = routes.filter(
     (e) => e.from === active || e.to === active,
   );
+  const detail = zoom >= 1.32;
   const compact = zoom < 0.5;
   const fields = useMemo(
     () =>
@@ -135,30 +157,33 @@ export function ClusterMap({
           Overview
         </button>
         <b>
-          Cluster {cluster.number} · {members.length} files
+          Cluster {cluster.number} · {block ? visible.length + " of " : ""}
+          {members.length} files
         </b>
         <div className="grow" />
         <button
           className="mode"
           aria-pressed={far}
           onClick={() => {
-            setFar(true);
-            fit();
+            reset(true);
           }}
         >
           Hubs
         </button>
         <button
           className="mode"
-          aria-pressed={!far}
+          aria-pressed={!far && !block}
           onClick={() => {
-            setFar(false);
-            fit();
+            reset(false);
           }}
         >
           Files
         </button>
-        <button className="mode" onClick={() => focus(select)}>
+        <button
+          className="mode"
+          title="Inspect up to 12 nearby files"
+          onClick={() => focus(select)}
+        >
           Focus
         </button>
       </header>
@@ -169,6 +194,7 @@ export function ClusterMap({
           onInit={async () => {
             await fit(0);
             base.current = flow.getZoom();
+            if (block) flow.fitBounds(block, { padding: 0.1 });
           }}
           minZoom={0.002}
           maxZoom={2}
@@ -177,7 +203,7 @@ export function ClusterMap({
             if (event && base.current) {
               if (far && v.zoom > base.current * 1.35) {
                 const pointer = event as MouseEvent;
-                let target = layout.owner.get(active)!;
+                let target = layout.owner.get(active < 0 ? select : active)!;
                 if (Number.isFinite(pointer.clientX)) {
                   const p = flow.screenToFlowPosition({
                     x: pointer.clientX,
@@ -192,14 +218,15 @@ export function ClusterMap({
                     }
                   }
                 }
-                enter(target);
+                requestAnimationFrame(() => enter(target));
               }
               if (
+                !far &&
                 v.zoom <= base.current * 1.04 &&
                 v.zoom < zoom &&
                 members.length > 12
               )
-                setFar(true);
+                requestAnimationFrame(() => reset(true));
             }
           }}
           zoomOnDoubleClick={false}
@@ -272,14 +299,14 @@ export function ClusterMap({
                           <small>{b.degree} direct links</small>
                         </div>
                         {fields[k]}
-                        <span>Zoom to focus →</span>
+                        <span>Explore all {b.files.length} files →</span>
                       </button>
                     );
                   })}
                 </>
               ) : (
                 <>
-                  {layout.blocks.map((b) => (
+                  {(block ? [block] : layout.blocks).map((b) => (
                     <div
                       key={b.hub}
                       className="block"
@@ -296,21 +323,22 @@ export function ClusterMap({
                   ))}
                   <style>
                     {'.atlas [data-member="' +
-                      select +
+                      (pinned ? select : -1) +
                       '"]{border-color:var(--mint);background:#17443f;z-index:3}.atlas [data-member="' +
                       active +
                       '"]{outline:4px solid var(--mint);z-index:4}'}
                   </style>
-                  {members.map((i) => {
+                  {visible.map((i) => {
                     const f = files[i],
                       pos = layout.points.get(i)!;
                     return (
-                      <button
+                      <div
                         key={i}
                         data-member={i}
                         title={f.path}
                         className={
                           "tile nopan " +
+                          (detail ? "detail " : "") +
                           f.status +
                           (layout.neighbors.get(active)?.has(i)
                             ? " neighbor"
@@ -320,19 +348,41 @@ export function ClusterMap({
                         onMouseEnter={() => setHover(i)}
                         onMouseLeave={() => setHover(null)}
                         onClick={() => {
+                          pin(true);
                           choose(i);
-                          if (select === i) locate(i);
+                          if (pinned && select === i) locate(i);
                         }}
-                        onDoubleClick={() => focus(i)}
+                        onDoubleClick={() =>
+                          flow.setCenter(pos.x + 92, pos.y + 30, {
+                            zoom: 1.75,
+                            duration: 260,
+                          })
+                        }
                       >
-                        <span className="refCode">{refCode(i)}</span>
-                        <span className="grow">
-                          <b>{basename(f)}</b>
-                          <small>
-                            <em>+{f.stats![0]}</em> <i>−{f.stats![1]}</i>
-                          </small>
-                        </span>
-                      </button>
+                        <button className="tileHead">
+                          <span className="refCode">{refCode(i)}</span>
+                          <span className="grow">
+                            <b>{basename(f)}</b>
+                            <small>
+                              <em>+{f.stats![0]}</em> <i>−{f.stats![1]}</i>
+                            </small>
+                          </span>
+                        </button>
+                        {detail
+                          ? preview(i, (id, line) => {
+                              pin(true);
+                              previous.current = id;
+                              choose(id, line);
+                            })
+                          : zoom >= 0.88 && (
+                              <small className="tileSymbol">
+                                {f.symbols
+                                  .slice(0, 3)
+                                  .map((s) => s.name)
+                                  .join(" · ")}
+                              </small>
+                            )}
+                      </div>
                     );
                   })}
                   <svg
@@ -363,7 +413,10 @@ export function ClusterMap({
                         b = layout.points.get(e.to)!;
                       const dx = b.x - a.x,
                         dy = b.y - a.y;
-                      const t = Math.min(94 / Math.abs(dx), 32 / Math.abs(dy));
+                      const t = Math.min(
+                        94 / Math.abs(dx),
+                        (detail ? 42 : 32) / Math.abs(dy),
+                      );
                       const near = e.from === active || e.to === active;
                       return (
                         <line
@@ -385,21 +438,22 @@ export function ClusterMap({
             </div>
           </ViewportPortal>
         </ReactFlow>
-        <div className="legend" title={files[active].path}>
+        <div className="legend" title={files[active]?.path}>
           {far
             ? layout.blocks.length + " hubs · One square per file"
-            : basename(files[active]) +
-              " · " +
-              layout.neighbors.get(active)!.size +
-              " neighbors"}
+            : active < 0
+              ? "Hover for links · Click to highlight · Zoom for edits"
+              : basename(files[active]) +
+                " · " +
+                layout.neighbors.get(active)!.size +
+                " neighbors"}
         </div>
         <div className="tools">
           <button
             title="Zoom out"
             onClick={() => {
               if (!far && zoom <= base.current * 1.3) {
-                setFar(true);
-                fit();
+                requestAnimationFrame(() => reset(true));
               } else flow.zoomOut();
             }}
           >
@@ -409,17 +463,30 @@ export function ClusterMap({
           <button
             title="Zoom in"
             onClick={() => {
-              if (far) enter(layout.owner.get(active)!);
+              if (far) enter(layout.owner.get(active < 0 ? select : active)!);
               else flow.zoomIn();
             }}
           >
             <Plus />
           </button>
-          <button title="Fit cluster" onClick={() => fit()}>
+          <button
+            title={block ? "Fit neighborhood" : "Fit cluster"}
+            onClick={() =>
+              block
+                ? flow.fitBounds(block, { padding: 0.1, duration: 220 })
+                : fit()
+            }
+          >
             <Maximize />
           </button>
         </div>
-        <button className="focus" onClick={() => locate(select)}>
+        <button
+          className="focus"
+          onClick={() => {
+            pin(true);
+            locate(select);
+          }}
+        >
           Locate file
         </button>
       </div>
