@@ -21,7 +21,13 @@ import "@xyflow/react/dist/style.css";
 import { focusStop } from "./focusZoom";
 import { clusters, neighborhood, connections, refCode } from "./graph";
 import { Overview, Delta } from "./Overview";
-import { sourceMarks, changedLines, flowChanges, functionEdits } from "./graph";
+import {
+  flowSource,
+  sourceMarks,
+  changedLines,
+  flowChanges,
+  functionEdits,
+} from "./graph";
 import dagre from "dagre";
 import {
   GitBranch,
@@ -183,12 +189,14 @@ function FunctionFlow({
         style: { stroke: color, strokeWidth: 1.6 },
       };
     });
+    const anchors = new Map<number, number>();
     const counts = flowChanges(
       data.patch,
       file.status === "Deleted",
       data.steps,
       reachable,
       data.last,
+      anchors,
     );
     const changes = [...reachable]
       .filter((i) => {
@@ -241,6 +249,7 @@ function FunctionFlow({
       edges,
       nodes,
       changes,
+      anchors,
       added: counts.reduce((s, c) => s + c.added, 0),
       removed: counts.reduce((s, c) => s + c.removed + c.gap, 0),
     };
@@ -305,7 +314,7 @@ function FunctionFlow({
                   duration: 260,
                 });
                 setCursor(next);
-                go(data!.steps[id].line);
+                go(graph.anchors.get(id) ?? data!.steps[id].line);
               }}
             >
               <strong className="stepStats">
@@ -392,7 +401,7 @@ function FunctionFlow({
               nodesConnectable={false}
               minZoom={0.05}
               onNodeClick={(_, n) => {
-                const l = data!.steps[+n.id].line;
+                const l = graph.anchors.get(+n.id) ?? data!.steps[+n.id].line;
                 if (l) go(l);
               }}
             />
@@ -927,16 +936,20 @@ function Graph({
   );
 }
 function Code({
+  flowJump,
   file,
   id,
   line,
   source,
   openDiff,
+  inline,
 }: {
   file: FileInfo;
   id: number;
   line: number;
   source: boolean;
+  flowJump: number;
+  inline: boolean;
   openDiff: (offset: number) => void;
 }) {
   const [data, set] = useState<{ source: string; patch: string }>(),
@@ -951,6 +964,7 @@ function Code({
     let n = 1,
       old = 1;
     if (!data) return [];
+    if (source && inline) return flowSource(data.source, data.patch);
     if (source)
       return data.source
         .split("\n")
@@ -978,13 +992,13 @@ function Code({
           old: t[0] === "+" ? 0 : old++,
         };
       });
-  }, [source, data]);
+  }, [source, data, inline]);
   const marks = useMemo(
     () =>
-      source && data
+      source && !inline && data
         ? sourceMarks(data.patch, file.status === "Deleted", rows.length)
         : undefined,
-    [data, source, file, rows],
+    [data, source, file, rows, inline],
   );
   useEffect(() => {
     if (!box.current) return;
@@ -996,8 +1010,22 @@ function Code({
           break;
         }
     }
+    if (source && inline) {
+      let index = rows.findIndex((r) =>
+        line < 0 ? "offset" in r && r.offset === -line : r.n === line,
+      );
+      if (index >= 0) {
+        const limit = Math.max(
+          0,
+          index - Math.max(0, Math.floor(box.current.clientHeight / 23) - 5),
+        );
+        while (index > limit && rows[index - 1].mark === "-" && line > 0)
+          index--;
+        target = index + 1;
+      }
+    }
     box.current.scrollTop = Math.max(0, (target - 3) * 23);
-  }, [line, source, data, marks]);
+  }, [line, source, data, marks, inline, rows, flowJump]);
   const hints = useMemo(() => {
     const signals = new Map<number, string>();
     let h = -1,
@@ -1025,7 +1053,15 @@ function Code({
       ) : (
         <div style={{ height: rows.length * 23, paddingTop: start * 23 }}>
           {rows.slice(start, start + 100).map((r, k) => {
-            const edit = marks?.get(r.n);
+            const edit =
+              inline && source && "offset" in r && typeof r.offset === "number"
+                ? {
+                    offset: r.offset,
+                    sign: r.mark,
+                    title: "Open diff",
+                    gap: false,
+                  }
+                : marks?.get(r.n);
             return (
               <div
                 key={start + k}
@@ -1064,7 +1100,7 @@ function Code({
                   </b>
                 )}
                 {!source && <span>{r.old || ""}</span>}
-                <span>{r.n || ""}</span>
+                <span>{r.n || (inline && source ? r.old : "")}</span>
                 {edit ? (
                   <button
                     className="sourceMark"
@@ -1180,6 +1216,7 @@ function App({ review }: { review: Review }) {
     return changes.filter((i) => paths.has(files[i].path));
   });
   const f = files[sel];
+  const [flowJump, repeatJump] = useState(0);
   const [tracing, trace] = useState(false);
   const risks = useMemo(() => impact(files, sel), [files, sel]);
   function open(i: number, l = 0, recenter = false) {
@@ -1556,6 +1593,7 @@ function App({ review }: { review: Review }) {
                 file={f}
                 line={line}
                 go={(l) => {
+                  repeatJump((n) => n + 1);
                   jump(l);
                   mode(l > 0);
                 }}
@@ -1708,6 +1746,8 @@ function App({ review }: { review: Review }) {
             </details>
           )}
           <Code
+            flowJump={flowJump}
+            inline={tracing && f.status !== "Deleted"}
             openDiff={(offset) => {
               jump(-offset);
               mode(false);

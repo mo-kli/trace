@@ -453,6 +453,7 @@ export function flowChanges(
   steps: { line: number; end: number }[],
   reachable: Set<number>,
   last: number,
+  anchors?: Map<number, number>,
 ) {
   const ids = [...reachable]
     .filter((i) => steps[i].line)
@@ -470,6 +471,7 @@ export function flowChanges(
       ids.find((i) => steps[i].line <= line && steps[i].end >= line) ??
       ids.find((i) => steps[i].line > line) ??
       ids[ids.length - 1];
+    if (anchors && !anchors.has(i)) anchors.set(i, line);
     counts[i][kind] += amount;
   }
   function flush() {
@@ -678,4 +680,55 @@ export function sourceMarks(patch: string, deleted: boolean, last: number) {
   }
   flush();
   return marks;
+}
+
+// Merge removed lines into the complete source without renumbering surviving
+// lines. Each inserted row retains its base line number and patch offset.
+export function flowSource(source: string, patch: string) {
+  const rows: {
+    text: string;
+    n: number;
+    old: number;
+    mark: string;
+    offset?: number;
+  }[] = [];
+  const lines = source.split("\n");
+  let next = 1,
+    head = 0,
+    old = 0,
+    offset = -1;
+  function copyBefore(limit: number) {
+    while (next < limit && next <= lines.length)
+      rows.push({ text: lines[next - 1], n: next++, old: 0, mark: " " });
+  }
+  for (const raw of patch.split("\n")) {
+    const h = raw.match(/^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,(\d+))? @@/);
+    if (h) {
+      old = +h[1];
+      head = +h[2] + (h[3] === "0" ? 1 : 0);
+      offset++;
+      continue;
+    }
+    if (offset < 0) continue;
+    offset++;
+    if (raw.startsWith("-")) {
+      copyBefore(head);
+      rows.push({ text: raw.slice(1), old: old++, n: 0, mark: "-", offset });
+    } else if (raw.startsWith("+")) {
+      copyBefore(head);
+      rows.push({
+        text: lines[head - 1] ?? raw.slice(1),
+        n: head++,
+        old: 0,
+        mark: "+",
+        offset,
+      });
+      next = head;
+    } else if (raw.startsWith(" ")) {
+      head++;
+      old++;
+    }
+  }
+  copyBefore(lines.length + 1);
+  return rows;
 }

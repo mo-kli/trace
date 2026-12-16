@@ -321,3 +321,22 @@ test("separate deletion markers before and after the last surviving line", () =>
     [1, 3],
   );
 });
+import { flowSource } from "../src/graph.ts";
+test("Flow source keeps context, base deletions and head line anchors across hunks", () => {
+  const rows = flowSource(
+    "first\nnew\nmore\nkeep\nlast",
+    "@@ -2 +2,2 @@\n-old\n+new\n+more\n@@ -4 +4,0 @@\n-drop",
+  );
+  assert.deepEqual(
+    rows.map((r) => [r.text, r.n, r.old, r.offset]),
+    [
+      ["first", 1, 0, undefined],
+      ["old", 0, 2, 1],
+      ["new", 2, 0, 2],
+      ["more", 3, 0, 3],
+      ["keep", 4, 0, undefined],
+      ["drop", 0, 4, 5],
+      ["last", 5, 0, undefined],
+    ],
+  );
+});
