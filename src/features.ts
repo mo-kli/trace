@@ -3,6 +3,8 @@ import type { FileInfo } from "./model";
 export type Unit = {
   file: number;
   name: string;
+  scope: string;
+  module: string;
   kind: "Function" | "Field" | "Hunk" | "File";
   line: number;
   offset: number;
@@ -12,7 +14,7 @@ export type Unit = {
   refs: string[];
   edited: Set<string>;
 };
-export type Feature = { anchor: Unit; support: Unit[] };
+export type Feature = { anchor: Unit; support: Unit[]; edited: Set<Unit> };
 
 // Patch offsets count from the first @@ header, like the diff pane.
 export function units(
@@ -25,9 +27,9 @@ export function units(
   const groups = new Map<string, Unit>();
   const scopes = new Map<Unit, [number, number]>();
   const old = f.status === "Deleted" ? f.symbols : f.before;
-  function functions(symbols: FileInfo["symbols"]) {
+  function functions(symbols: FileInfo["symbols"], kind = "Function") {
     const list = symbols
-      .filter((s) => s.kind === "Function")
+      .filter((s) => s.kind === kind)
       .sort((a, b) => a.line - b.line);
     let pos = -1;
     const stack: typeof list = [];
@@ -41,6 +43,22 @@ export function units(
   }
   const before = functions(old),
     after = functions(f.symbols);
+  const oldClass = functions(old, "Class"),
+    newClass = functions(f.symbols, "Class");
+  const module = f.path
+    .replace(/\.[^.]+$/, "")
+    .replace(/\/__init__$/, "")
+    .replaceAll("/", ".");
+  const imports = new Map<string, string>();
+  if (/\.pyi?$/.test(f.path)) {
+    for (const line of lines) {
+      const m = line.match(
+        /^\s*(?:from\s+([\w.]+)\s+)?import\s+([\w.]+)(?:\s+as\s+(\w+))?/,
+      );
+      if (m) imports.set(m[3] ?? m[2], (m[1] ? m[1] + "." : "") + m[2]);
+    }
+  }
+  const bindings = new Map<Unit, Map<string, string>>();
   let a = 0,
     b = 0,
     hunk = 0,
@@ -87,11 +105,16 @@ export function units(
       field = undefined;
     const kind = field ? "Field" : fn ? "Function" : "Hunk";
     const name = field ?? fn?.name.split("::").pop() ?? "Hunk " + hunk;
-    const key = kind + ":" + name + ":" + (fn?.name ?? "");
+    const cls = (add ? newClass : oldClass)(line);
+    const scope =
+      fn?.name.split("::").slice(0, -1).join(".") || cls?.name || "";
+    const key = JSON.stringify([kind, scope, name, fn?.name]);
     let u = groups.get(key);
     if (!u) {
       u = {
         file,
+        scope,
+        module,
         name,
         kind,
         line,
@@ -111,20 +134,41 @@ export function units(
     }
     if (add) u.add++;
     else u.del++;
+    if (fn && !bindings.has(u)) {
+      const map = new Map<string, string>();
+      const signature = fn.signature ?? "";
+      for (const m of signature.matchAll(/\b(\w+)\s*:\s*([\w.]+)/g))
+        map.set(m[1], m[2]);
+      for (const m of signature.matchAll(
+        /\b([\w:]+)\s*[*&]?\s+(\w+)\s*(?=[,)])/g,
+      ))
+        map.set(m[2], m[1].replaceAll("::", "."));
+      bindings.set(u, map);
+    }
     if (fn && !field && add) scopes.set(u, [fn.line, fn.end ?? line]);
     if (kind !== "Field") u.refs.push(...tokens(text));
   }
   for (const u of groups.values()) {
-    u.edited = new Set(u.refs);
+    function qualify(ref: string) {
+      const parts = ref.split(".");
+      if (parts[0] === "self" || parts[0] === "this") parts[0] = u.scope;
+      else if (parts.length > 1)
+        parts[0] = bindings.get(u)?.get(parts[0]) ?? parts[0];
+      parts[0] = imports.get(parts[0]) ?? parts[0];
+      return parts.filter(Boolean).join(".");
+    }
+    u.edited = new Set(u.refs.map(qualify));
     const range = scopes.get(u);
     if (range)
       for (let i = range[0]; i <= Math.min(range[1], lines.length); i++)
         u.refs.push(...tokens(lines[i - 1]));
-    u.refs = [...new Set(u.refs)];
+    u.refs = [...new Set(u.refs.map(qualify))];
   }
   if (!groups.size)
     groups.set("fallback", {
       file,
+      scope: "",
+      module,
       name: f.path.split("/").pop()!,
       kind: "File",
       line: 0,
@@ -138,34 +182,63 @@ export function units(
   return [...groups.values()];
 }
 function tokens(line: string) {
-  return line.replace(/(?:#|\/\/).*$/, "").match(/[a-zA-Z_]\w*/g) ?? [];
+  const clean = line
+    .replace(/"[^"]*"|'[^']*'|(?:#|\/\/).*$/g, " ")
+    .replace(/::|->/g, ".");
+  return clean.match(/[a-zA-Z_]\w*(?:\.[a-zA-Z_]\w*)*/g) ?? [];
+}
+export function displayName(u: Unit) {
+  return u.scope ? u.scope + "." + u.name : u.name;
 }
 export function features(all: Unit[]): Feature[] {
-  const byName = new Map<string, Unit | null>();
-  for (const u of all)
-    if (u.kind === "Field" || u.kind === "Function")
-      byName.set(u.name, byName.has(u.name) ? null : u);
+  const names = new Map<string, Unit | null>();
+  function register(key: string, u: Unit) {
+    names.set(key, names.has(key) && names.get(key) !== u ? null : u);
+  }
+  for (const u of all) {
+    if (u.kind !== "Field" && u.kind !== "Function") continue;
+    const path = (u.module + "." + displayName(u)).split(".");
+    for (let i = 0; i < path.length; i++) register(path.slice(i).join("."), u);
+    register(u.file + ":" + displayName(u), u);
+  }
+  function resolve(anchor: Unit, ref: string) {
+    const local = anchor.file + ":";
+    const keys = ref.includes(".")
+      ? [local + ref, ref]
+      : [local + anchor.scope + "." + ref, local + ref, ref];
+    for (const key of keys) if (names.has(key)) return names.get(key);
+    // An unknown receiver can still point to a unique changed field.
+    const short = ref.split(".").pop()!;
+    if (ref.startsWith(anchor.scope + ".") || /^[A-Z]/.test(ref)) return;
+    return names.get(short);
+  }
   const used = new Set<Unit>();
   const rows: Feature[] = [];
   for (const anchor of all) {
     if (anchor.kind === "Field" || anchor.kind === "File") continue;
-    const support = anchor.refs.flatMap((name) => {
-      const target = byName.get(name);
-      if (!target || target === anchor) return [];
+    const support: Unit[] = [];
+    const seen = new Set<Unit>(),
+      edited = new Set<Unit>();
+    for (const ref of anchor.refs) {
+      const target = resolve(anchor, ref);
+      if (!target || target === anchor) continue;
+      if (anchor.edited.has(ref)) edited.add(target);
+      if (seen.has(target)) continue;
+      seen.add(target);
       used.add(target);
-      return [target];
-    });
+      support.push(target);
+    }
     if (anchor.kind === "Function" || support.length)
-      rows.push({ anchor, support });
+      rows.push({ anchor, support, edited });
   }
   const anchors = new Set(rows.map((r) => r.anchor));
   for (const anchor of all)
     if (!used.has(anchor) && !anchors.has(anchor))
-      rows.push({ anchor, support: [] });
+      rows.push({ anchor, support: [], edited: new Set() });
   return rows.sort(
     (a, b) =>
-      Number(b.support.some((t) => b.anchor.edited.has(t.name))) -
-        Number(a.support.some((t) => a.anchor.edited.has(t.name))) ||
+      Number(b.support.some((t) => b.edited.has(t))) -
+        Number(a.support.some((t) => a.edited.has(t))) ||
       Number(!!b.support.length) - Number(!!a.support.length) ||
       b.anchor.add + b.anchor.del - a.anchor.add - a.anchor.del,
   );

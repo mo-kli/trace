@@ -190,3 +190,5 @@ Select **Features** in the review header. Trace reads the visible changes on dem
 Changed functions and hunks on the left connect to changed fields and functions on the right. Solid lines indicate a name found in an edited line, including removals. Dashed lines come from the surrounding function body. Gold marks shared targets and the count includes matches on other pages. Unlinked edits remain accessible.
 
 These are lexical hints, not resolved call paths. Trace uses indexed Python and C++ function spans, simple field patterns including ROS messages and config keys, and fallback Git hunks. Repeated names within a scope can be combined and ambiguous destinations are skipped. The Features view is computed independently of MCP proposals and Git stack membership.
+
+Feature cards display the enclosing class or C++ qualifier. Reference matching considers local scopes, self and this, qualified calls, simple Python import aliases, and common typed Python and C++ parameters. It falls back to unique changed names for unknown receivers. This is static inference. Overloads, nested scopes and dynamic dispatch may still be ambiguous.

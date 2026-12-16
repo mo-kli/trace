@@ -2,7 +2,7 @@
 import { useRef, useEffect, useMemo, useState } from "react";
 import { ReactFlow, useReactFlow, ViewportPortal } from "@xyflow/react";
 import WorkerFactory from "./features.worker?worker&inline";
-import type { Feature, Unit } from "./features";
+import { displayName, type Feature, type Unit } from "./features";
 import type { FileInfo } from "./model";
 import { ZoomBar } from "./GraphUI";
 import { useCamera } from "./camera";
@@ -66,7 +66,7 @@ export function Features(props: Props) {
       (r) =>
         !q ||
         [r.anchor, ...r.support].some((u) =>
-          (u.name + " " + files[u.file].path).toLowerCase().includes(q),
+          (displayName(u) + " " + files[u.file].path).toLowerCase().includes(q),
         ),
     );
   }, [rows, files, query]);
@@ -125,7 +125,7 @@ export function Features(props: Props) {
           (shared > 1 ? "shared" : "")
         }
         style={{ left: x, top }}
-        title={files[u.file].path + " · " + u.sample}
+        title={displayName(u) + " · " + files[u.file].path + " · " + u.sample}
         onMouseEnter={() => {
           pointAt(u);
           setHover(u.file);
@@ -140,7 +140,7 @@ export function Features(props: Props) {
           {shared > 1 ? "Shared ×" + shared + " · " : ""}
           {u.kind} <em>+{u.add}</em> <i>−{u.del}</i>
         </small>
-        <b>{u.name}</b>
+        <b>{displayName(u)}</b>
         <span>
           {files[u.file].path.split("/").pop()}{" "}
           {u.line > 0 && (u.add ? "L" : "old L") + u.line}
@@ -202,7 +202,7 @@ export function Features(props: Props) {
             <ViewportPortal>
               <div className="atlas" style={{ width, height: y }}>
                 <svg style={{ width, height: y, position: "absolute" }}>
-                  {anchors.flatMap(({ anchor, support }) =>
+                  {anchors.flatMap(({ anchor, support, edited }) =>
                     support.map((u) => {
                       const a = left.get(anchor)! + 48,
                         b = right.get(u)! + 48;
@@ -222,10 +222,8 @@ export function Features(props: Props) {
                                 ? "#ffcd70"
                                 : "#57d7bf"
                           }
-                          strokeDasharray={
-                            anchor.edited.has(u.name) ? undefined : "5 4"
-                          }
-                          strokeWidth={anchor.edited.has(u.name) ? 2.5 : 1.5}
+                          strokeDasharray={edited.has(u) ? undefined : "5 4"}
+                          strokeWidth={edited.has(u) ? 2.5 : 1.5}
                         />
                       );
                     }),

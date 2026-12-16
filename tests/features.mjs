@@ -68,3 +68,84 @@ test("context links remain distinct from patch matches and ambiguous names stay 
     false,
   );
 });
+function added(file, path, source, symbols = []) {
+  const lines = source.split("\n");
+  return units(
+    file,
+    { path, symbols, before: [] },
+    source,
+    "@@ -0,0 +1," +
+      lines.length +
+      " @@\n" +
+      lines.map((l) => "+" + l).join("\n"),
+  );
+}
+test("two classes can change identical method and field names independently", () => {
+  const data = added(
+    0,
+    "robot.py",
+    "class A:\n speed = 1\n def run(self):\n  return self.speed\nclass B:\n speed = 2\n def run(self):\n  return self.speed",
+    ["A", "B"].flatMap((name, i) => [
+      { kind: "Class", name, line: i * 4 + 1, end: i * 4 + 4 },
+      { kind: "Function", name: "run", line: i * 4 + 3, end: i * 4 + 4 },
+    ]),
+  );
+  const methods = features(data).filter((r) => r.anchor.name === "run");
+  assert.equal(methods.length, 2);
+  for (const r of methods)
+    assert.deepEqual(
+      r.support.map((u) => u.scope),
+      [r.anchor.scope],
+    );
+});
+test("module aliases disambiguate equal function names", () => {
+  const defs = ["left", "right"].flatMap((name, i) =>
+    added(i, name + ".py", "def move(): pass", [
+      { name: "move", kind: "Function", line: 1, end: 1 },
+    ]),
+  );
+  const caller = added(
+    2,
+    "use.py",
+    "import right as r\ndef run(): return r.move()",
+    [{ name: "run", kind: "Function", line: 2, end: 2 }],
+  );
+  const row = features([...defs, ...caller]).find(
+    (r) => r.anchor.name === "run",
+  );
+  assert.deepEqual(
+    row.support.map((u) => u.module),
+    ["right"],
+  );
+});
+test("C++ typed receivers disambiguate identical field names", () => {
+  const data = added(
+    0,
+    "types.hpp",
+    "int gain;\nint gain;",
+    ["A", "B"].map((name, i) => ({
+      name,
+      kind: "Class",
+      line: i + 1,
+      end: i + 1,
+    })),
+  );
+  const caller = added(
+    1,
+    "run.cpp",
+    "int run(const B& cfg) {return cfg.gain;}",
+    [
+      {
+        name: "run",
+        kind: "Function",
+        signature: "int run(const B& cfg)",
+        line: 1,
+        end: 1,
+      },
+    ],
+  );
+  assert.deepEqual(
+    features([...data, ...caller])[0].support.map((u) => u.scope),
+    ["B"],
+  );
+});
