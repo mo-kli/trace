@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { windowBounds, sameBounds, intersects } from "./viewport";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { sceneZoom, windowBounds, sameBounds, intersects } from "./viewport";
 import { useGraphHover } from "./useGraphHover";
 import {
   useStore,
@@ -31,6 +31,12 @@ type Props = {
   overview: () => void;
 };
 
+const Summary = memo(SummaryCard);
+function ClusterZoom() {
+  const zoom = useStore((s) => s.transform[2]);
+  return <ZoomBar zoom={zoom} cluster />;
+}
+
 export function ClusterMap({
   cluster,
   files,
@@ -44,9 +50,29 @@ export function ClusterMap({
   overview,
 }: Props) {
   const flow = useReactFlow();
-  const zoom = useStore((s) => s.transform[2]);
+  // React Flow applies every camera transform directly. At file scale the
+  // scene itself needs updates only for a new detail level or view window.
+  const zoom = useStore((s) => sceneZoom(s.transform[2]));
   const view = useStore(windowBounds, sameBounds);
   const pointer = useGraphHover(setHover);
+
+  const [detail, setDetail] = useState(0);
+  const timer = useRef<number>(undefined);
+  const lastZoom = useRef(0);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  // Avoid mounting symbols and starting preview requests for levels that
+  // a fast wheel gesture crosses in just a few frames. Pans stay live.
+  function settle(z: number) {
+    window.clearTimeout(timer.current);
+    setDetail(sceneZoom(z));
+  }
+  function moving(z: number) {
+    if (lastZoom.current === z) return;
+    lastZoom.current = z;
+    window.clearTimeout(timer.current);
+    if (z < 0.5) setDetail(0);
+    else timer.current = window.setTimeout(() => settle(z), 65);
+  }
   const [pinned, pin] = useState(false);
   const prev = useRef(select);
   const { members } = cluster;
@@ -76,7 +102,17 @@ export function ClusterMap({
   }, [select]);
   const threshold = (b: Branch) =>
     Math.min(0.5, 390 / Math.min(b.width, b.height * 2));
-  const partitionZoom = Math.min(0.5, zoom);
+  const levels = useMemo(() => {
+    const cuts = new Set<number>([0]);
+    function collect(b: Branch) {
+      if (!b.children.length) return;
+      cuts.add(threshold(b));
+      b.children.forEach(collect);
+    }
+    layout.blocks.forEach(collect);
+    return [...cuts].sort((a, b) => b - a);
+  }, [layout]);
+  const partitionZoom = levels.find((z) => zoom >= z)!;
   const { nodes, owners, edges } = useMemo(() => {
     const nodes: Branch[] = [];
     function visit(b: Branch, root = false) {
@@ -126,7 +162,7 @@ export function ClusterMap({
   const wires = edges.map(({ a, b, count, label }) => {
     const near = a === active || b === active;
     if (near) highlighted.add(a === active ? b : a);
-    if (zoom >= 0.5 && !intersects(view, a.x, a.y, b.x, b.y)) return null;
+    if (!intersects(view, a.x, a.y, b.x, b.y)) return null;
     const dx = b.x - a.x,
       dy = b.y - a.y;
     const vertical = Math.abs(dy) > 0.45 * Math.abs(dx);
@@ -148,7 +184,8 @@ export function ClusterMap({
           d={path}
           fill="none"
           stroke={near ? "#62dcb7" : "#7597bb"}
-          strokeWidth={(weight(count) + (near ? 0.85 : 0)) / zoom}
+          vectorEffect="non-scaling-stroke"
+          strokeWidth={weight(count) + (near ? 0.85 : 0)}
           markerEnd={near ? "url(#activeArrow)" : "url(#arrow)"}
         />
         {caption &&
@@ -169,6 +206,8 @@ export function ClusterMap({
       </g>
     );
   });
+  const layerWidth = view.right - view.left,
+    layerHeight = view.bottom - view.top;
   return (
     <section>
       <header className="graphBar">
@@ -202,7 +241,11 @@ export function ClusterMap({
           minZoom={0.001}
           maxZoom={2.2}
           onMoveStart={pointer.onMoveStart}
-          onMoveEnd={pointer.onMoveEnd}
+          onMove={(_, v) => moving(v.zoom)}
+          onMoveEnd={(_, v) => {
+            settle(v.zoom);
+            pointer.onMoveEnd();
+          }}
           zoomOnDoubleClick={false}
         >
           <ViewportPortal>
@@ -210,7 +253,18 @@ export function ClusterMap({
               className="atlas"
               style={{ width: layout.width, height: layout.height }}
             >
-              <svg className="wires">
+              <svg
+                className="wires"
+                style={{
+                  left: view.left,
+                  top: view.top,
+                  width: layerWidth,
+                  height: layerHeight,
+                }}
+                viewBox={[view.left, view.top, layerWidth, layerHeight].join(
+                  " ",
+                )}
+              >
                 <defs>
                   {["arrow", "activeArrow"].map((id, j) => (
                     <marker
@@ -273,15 +327,17 @@ export function ClusterMap({
                     onMouseLeave={() => pointer.hover(null)}
                     onClick={open}
                   >
-                    {group || zoom < 0.85 ? (
-                      <SummaryCard
+                    {!group && zoom >= 0.5 && detail < 0.5 ? (
+                      <button className="travelName">{basename(f)}</button>
+                    ) : group || zoom < 0.85 || detail < 0.85 ? (
+                      <Summary
                         f={f}
                         count={b.files.length}
                         stats={stats.get(b)!}
                         tiny={zoom * scale(b) < 0.49}
                       />
                     ) : (
-                      card(i, zoom, show)
+                      card(i, detail, show)
                     )}
                   </div>
                 );
@@ -344,7 +400,7 @@ export function ClusterMap({
           <button title="Zoom out" onClick={() => flow.zoomOut()}>
             <Minus />
           </button>
-          <ZoomBar zoom={zoom} cluster />
+          <ClusterZoom />
           <button title="Zoom in" onClick={() => flow.zoomIn()}>
             <Plus />
           </button>

@@ -1524,3 +1524,15 @@ aside .folder .grow,
     display: none;
   }
 }
+.travelName {
+  width: 100%;
+  height: 100%;
+  background: #1a293c;
+  border: 2px solid #536e8b;
+  border-radius: 12px;
+  overflow: hidden;
+  font-weight: 600;
+  font-size: 19px;
+  overflow-wrap: anywhere;
+  text-align: left;
+}

@@ -23,3 +23,15 @@ test("visible world area stays inside the buffer across zoom and pan", () => {
     assert.ok(view.top < -770 / z && view.bottom > -270 / z);
   }
 });
+import { sceneZoom } from "../src/viewport.ts";
+test("camera updates within a file level reuse the scene and keep exact group thresholds", () => {
+  for (const z of [
+    0.01, 0.23, 0.49, 0.5, 0.84, 0.85, 1.17, 1.18, 1.55, 1.56, 2.2,
+  ]) {
+    if (z < 0.5) assert.equal(sceneZoom(z), z);
+    assert.equal(sceneZoom(z) >= 0.85, z >= 0.85);
+    assert.equal(sceneZoom(z) > 1.17, z > 1.17);
+    assert.equal(sceneZoom(z) > 1.55, z > 1.55);
+  }
+  assert.equal(sceneZoom(0.9), sceneZoom(1.1));
+});
