@@ -21,7 +21,7 @@ demo=$(./demo.sh)
 Open http://127.0.0.1:4173 and stop the process with Ctrl+C. Set TRACE_PORT to use another port. The demo creates two commits in a fresh temporary directory. Its robotics snippets illustrate a migration, with an intentionally stale consumer. They are fixtures for analysis, not a deployable robot.
 
 1. Select Obstacle.msg and inspect the removed radius field.
-2. Follow the edge to SafetyMonitor. Its source still uses obstacle.radius even though the file is absent from the patch.
+2. Turn on **Context** and follow the edge to monitor.py (SafetyMonitor). Its source still uses obstacle.radius even though the file is absent from the patch.
 3. Double-click PathPlanner to reveal its methods. Choose update to jump to source, then follow margin() in Connections.
 4. Switch to Diff, mark the file reviewed and reload. Progress is stored in this browser for the exact revision pair.
 
@@ -46,7 +46,7 @@ Trace resolves the revisions once and reads trees and blobs directly with Git. I
 
 ## Submodules
 
-Run the same review command from the parent repository. Trace compares the exact commits pinned by each side, recursively. A **Submodule** badge and short commit IDs distinguish a module folder in the sidebar. Expand it to review individual files, or switch **Changed files** to **All files** to browse unchanged dependencies. Search, graph links and review marks use paths relative to the parent repository.
+Run the same review command from the parent repository. Trace compares the exact commits pinned by each side, recursively. A **Submodule** badge and short commit IDs distinguish a module folder in the sidebar. Expand it to review individual files, or switch **Review files** to **All files** to browse unchanged dependencies. Search, graph links and review marks use paths relative to the parent repository.
 
 - Added and removed modules compare against an empty tree. A pin update with identical file contents shows the folder and commit IDs without manufacturing a file diff.
 - Trace uses local Git objects, including retained module stores after deinitialization. It does not check out the pinned commits or modify your worktrees. Local edits and the currently checked-out module branch are ignored.
@@ -57,14 +57,22 @@ After building with `cargo build --locked`, run `python3 tests/submodules.py` fo
 
 ## Navigation
 
+The default graph starts from one changed file. It searches up to four hops in either direction and keeps one shortest path to each reachable change within a 12-file budget. Dashed cards show unchanged context, including shared callers or dependencies. Edges retain their direction. A path need not represent a runtime call chain. Unrelated changes remain in the sidebar.
+
+- Match a card to its row by filename and number. Hover either to highlight the other. Numbers identify files within this review. A file icon means the file is outside the current graph. Selecting a visible file keeps the layout stable. Select a different file outside the graph to explore its neighborhood.
+- **Context** includes nearby unchanged files. The nearby count includes direct neighbors outside the view. **Connections** lists all inferred links for the selected file even when the graph is full. Review unchanged consumers here when changing interfaces.
+- Parallel arrows in the same direction share a label. On busy graphs, hover a card to see its edge labels. **Fit graph** shows the whole current neighborhood.
+
 - Drag to pan, scroll to zoom, or use the canvas controls. The hop selector changes neighborhood depth. Expand selected extends the neighborhood. Zoom past 117% to see symbols.
 - Ctrl/Cmd+K searches indexed symbols and all tracked paths. J/K step through changes, R toggles review, F centers the graph on the selected file and ? shows shortcuts.
 - Connections lists adjacent files and local calls. Click a local call site or definition to inspect the corresponding line. Source displays the head file, or the base for a deletion.
 
 ## Phase 1 boundaries
 
-Rust and Tree-sitter index Python, C++ and common header files. React, TypeScript, React Flow and Dagre handle graph navigation. A windowed source viewer highlights visible lines. The graph shows a bounded neighborhood of up to 36 files. Use search and Connections to reach others. Source and patches load on selection. Initial indexing is synchronous and repeated on startup. Files above 2 MB skip syntax analysis. Very large individual files still load into memory.
+Rust and Tree-sitter index Python, C++ and common header files. React, TypeScript, React Flow and Dagre handle graph navigation. A windowed source viewer highlights visible lines. The graph shows a bounded neighborhood of up to 12 files. Use search and Connections to reach others. Source and patches load on selection. Initial indexing is synchronous and repeated on startup. Files above 2 MB skip syntax analysis. Very large individual files still load into memory.
 
 Nodes represent files, labeled with the first class where available. Edges are inferred in the head revision by unique short names and literal ROS 2 publisher/subscription topics. A message node groups uses of a matching type across topics. Check topic labels before assuming a runtime path. Dynamic topics, aliases, overloaded functions, remappings and similarly named symbols can produce missing or incorrect links. Signature comparisons match by name within a file. Message field comparisons track names and types. Use the patch for order, constants, defaults and other details. Trace does not yet verify field accesses, resolve full types or perform runtime analysis.
 
 After frontend edits rerun npm run build followed by cargo build. The parser tests run with cargo test after the frontend build.
+
+Run the graph selection tests with `node --experimental-strip-types --test tests/graph.mjs` on Node 22.6 or later.

@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
   ReactFlow,
+  BaseEdge,
+  type EdgeProps,
   Background,
   MarkerType,
   ReactFlowProvider,
@@ -9,6 +11,7 @@ import {
   Position,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
+import { neighborhood, connections, refCode } from "./graph";
 import dagre from "dagre";
 import {
   GitBranch,
@@ -51,69 +54,107 @@ const stats = (f: FileInfo) =>
       <em>+{f.stats[0]}</em> <i>−{f.stats[1]}</i>
     </small>
   );
+type Point = { x: number; y: number };
+function RoutedEdge({ data, markerEnd, style, label }: EdgeProps) {
+  const { points, x, y } = data as { points: Point[]; x: number; y: number };
+  // Dagre chooses the side of each card, including for feedback edges.
+  const path = points
+    .map((p, i) => (i ? "L" : "M") + p.x + " " + p.y)
+    .join(" ");
+  return (
+    <BaseEdge
+      path={path}
+      markerEnd={markerEnd}
+      style={style}
+      label={label}
+      labelX={x}
+      labelY={y}
+      labelStyle={{ fill: "#bacce3", fontFamily: "monospace", fontSize: 12 }}
+      labelBgStyle={{ fill: "#101722" }}
+      labelBgPadding={[5, 3]}
+    />
+  );
+}
+const edgeTypes = { routed: RoutedEdge };
 function Graph({
   files,
   links,
-  focus,
+  ids,
   select,
   open,
+  depth,
+  setDepth,
+  context,
+  toggleContext,
+  hover,
+  setHover,
+  focusOn,
 }: {
   files: FileInfo[];
   links: ReturnType<typeof index>;
-  focus: number;
+  ids: Set<number>;
   select: number;
   open: (i: number, line?: number) => void;
+  depth: number;
+  setDepth: (n: number) => void;
+  context: boolean;
+  toggleContext: () => void;
+  hover: number | null;
+  setHover: (i: number | null) => void;
+  focusOn: () => void;
 }) {
   const flow = useReactFlow();
-  const [depth, setDepth] = useState(2),
-    [zoom, setZoom] = useState(1);
-  const [extra, setExtra] = useState<number[]>([]);
-  useEffect(() => setExtra([]), [focus]);
+  const [zoom, setZoom] = useState(1);
   const lastClick = useRef({ id: "", time: 0 });
   const detail = zoom > 1.17;
   const { nodes, edges } = useMemo(() => {
-    const ids = new Set([focus, ...extra]);
-    for (let l = 0; l < depth + (extra.length ? 1 : 0); l++)
-      for (const id of [...ids])
-        for (const e of links[id])
-          if (ids.size < 36) ids.add(e.from === id ? e.to : e.from);
+    const routes = connections(ids, links);
+    const height = detail ? 178 : 86;
     const g = new dagre.graphlib.Graph()
-      .setGraph({ nodesep: 40, ranksep: 74 })
+      .setGraph({ nodesep: 36, ranksep: 62, edgesep: 24, rankdir: "TB" })
       .setDefaultEdgeLabel(() => ({}));
-    for (const i of ids)
-      g.setNode(String(i), { width: 205, height: detail ? 155 : 78 });
-    const edges = [...ids]
-      .flatMap((i) => links[i].filter((e) => e.from === i && ids.has(e.to)))
-      .map(({ from, to, label }, k) => {
-        g.setEdge(String(from), String(to));
-        return {
-          id: String(k),
-          source: String(from),
-          target: String(to),
-          label,
-          style: { stroke: "#71859e", strokeWidth: 1.6 },
-          markerEnd: { type: MarkerType.ArrowClosed, color: "#93a9c1" },
-          labelStyle: {
-            fill: "#a6bad2",
-            fontFamily: "monospace",
-            fontSize: 12,
-          },
-          labelBgStyle: { fill: "#101722" },
-          labelBgPadding: [6, 4] as [number, number],
-        };
+    for (const i of ids) g.setNode(String(i), { width: 226, height });
+    for (const { from, to, labels } of routes) {
+      const text = labels.length > 1 ? labels.length + " links" : labels[0];
+      const caption = text.length > 21 ? text.slice(0, 20) + "…" : text;
+      g.setEdge(String(from), String(to), {
+        width: caption.length * 7.5 + 14,
+        height: 22,
+        labelpos: "c",
+        label: caption,
       });
+    }
     dagre.layout(g);
+    const edges = routes.map(({ from, to, labels }) => {
+      const route = g.edge(String(from), String(to));
+      return {
+        id: from + "-" + to,
+        type: "routed",
+        source: String(from),
+        target: String(to),
+        data: { points: route.points, x: route.x, y: route.y },
+        label: route.label,
+        ariaLabel: labels.join(", "),
+        style: { stroke: "#73869f", strokeWidth: 1.55 },
+        markerEnd: { type: MarkerType.ArrowClosed, color: "#93a9c1" },
+      };
+    });
     const nodes = [...ids].map((i) => {
       const f = files[i],
         pos = g.node(String(i));
       return {
         id: String(i),
-        position: { x: pos.x - 102, y: pos.y - 39 },
+        position: { x: pos.x - 113, y: pos.y - height / 2 },
         sourcePosition: Position.Bottom,
         targetPosition: Position.Top,
         data: {
           label: (
-            <div className={"card " + f.status}>
+            <div title={f.path} className={"card " + f.status}>
+              <div className="cardFile">
+                <span className="refCode">{refCode(i)}</span>
+                <b className="grow">{basename(f)}</b>
+                <u title={f.status} />
+              </div>
               <div className="row">
                 <span
                   className={
@@ -124,10 +165,16 @@ function Graph({
                   {icons(f)}
                 </span>
                 <div className="grow">
-                  <b>{title(f)}</b>
-                  <div>{kind(f)}</div>
+                  <span>
+                    {f.symbols.some((s) => s.kind === "Class")
+                      ? title(f)
+                      : kind(f)}
+                  </span>
+                  <div>
+                    {f.path.split("/").slice(0, -1).join("/") ||
+                      "Repository root"}
+                  </div>
                 </div>
-                <u title={f.status} />
               </div>
               {detail && (
                 <div className="symbols nowheel">
@@ -152,19 +199,90 @@ function Graph({
       };
     });
     return { nodes, edges };
-  }, [focus, depth, detail, extra, files, links]);
+  }, [ids, detail, files, links]);
+  const active = hover !== null && ids.has(hover) ? hover : select;
+  const styled = edges.map((e) => {
+    const near = +e.source === active || +e.target === active;
+    return {
+      ...e,
+      label: near || edges.length < 7 ? e.label : undefined,
+      style: {
+        stroke: near ? "#5ad5bc" : "#70839b",
+        strokeWidth: near ? 2 : 1.45,
+        opacity: near ? 1 : 0.65,
+      },
+      zIndex: near ? 1 : 0,
+    };
+  });
   const fit = () =>
-    flow.fitView({ padding: 0.15, maxZoom: 1.1, duration: 200 });
+    flow.fitView({ padding: 0.15, maxZoom: 1.08, duration: 200 });
+  const canvas = useRef<HTMLDivElement>(null);
+  function reveal(id: number, force = false, bound = true) {
+    const node = flow.getNode(String(id)),
+      el = canvas.current;
+    if (!node || !el) return;
+    const { x, y, zoom: z } = flow.getViewport();
+    const { x: left, y: top } = node.position;
+    const width = el.clientWidth,
+      height = el.querySelector(".react-flow")!.clientHeight;
+    const h = node.measured?.height ?? 86;
+    if (
+      force ||
+      left * z + x < 0 ||
+      (left + 226) * z + x > width ||
+      top * z + y < 0 ||
+      (top + h) * z + y > height
+    ) {
+      const zoom = Math.max(0.84, z);
+      const bounds = flow.getNodesBounds(flow.getNodes());
+      // Keep space for adjacent ranks when focusing near the edge of a large graph.
+      function clamp(
+        value: number,
+        origin: number,
+        size: number,
+        screen: number,
+      ) {
+        if (!bound) return value;
+        const half = (screen / 2 - 24) / zoom;
+        if (size < 2 * half) return origin + size / 2;
+        return Math.max(origin + half, Math.min(origin + size - half, value));
+      }
+      flow.setCenter(
+        clamp(left + 113, bounds.x, bounds.width, width),
+        clamp(top + h / 2, bounds.y, bounds.height, height),
+        { zoom, duration: 180 },
+      );
+    }
+  }
   useEffect(() => {
-    const t = setTimeout(fit, 60);
+    const t = setTimeout(async () => {
+      await flow.fitView({ padding: 0.15, maxZoom: 1.08 });
+      if (flow.getZoom() < 0.75) reveal(select, true);
+    }, 70);
     return () => clearTimeout(t);
-  }, [focus, depth]);
+  }, [ids]);
+  useEffect(() => {
+    const t = setTimeout(() => reveal(select), 285);
+    return () => clearTimeout(t);
+  }, [select]);
+  const hidden = new Set(
+    links[select].flatMap((e) => [e.from, e.to]).filter((i) => !ids.has(i)),
+  ).size;
   return (
     <section>
-      <header>
+      <header className="graphBar">
         <Network />
-        Dependency graph
+        <b>Graph</b>
         <div className="grow" />
+        <button
+          className="mode"
+          aria-label="Show unchanged neighbors"
+          aria-pressed={context}
+          onClick={toggleContext}
+          title="Include nearby unchanged files"
+        >
+          {context ? "✓ Context" : "＋ Context"}
+        </button>
         <select
           aria-label="Graph depth"
           value={depth}
@@ -179,6 +297,7 @@ function Graph({
       </header>
       <div
         className="canvas"
+        ref={canvas}
         onDoubleClickCapture={() => {
           const { id, time } = lastClick.current;
           if (!id || performance.now() - time > 650) return;
@@ -186,7 +305,7 @@ function Graph({
           requestAnimationFrame(() => {
             const target = flow.getNode(id);
             if (target)
-              flow.setCenter(target.position.x + 102, target.position.y + 76, {
+              flow.setCenter(target.position.x + 113, target.position.y + 76, {
                 zoom: 1.35,
               });
           });
@@ -197,9 +316,19 @@ function Graph({
             select +
             '"] .card{border-color:var(--mint);box-shadow:0 0 0 3px #4cd8b326,0 6px 18px #0006;background:#142e31}'}
         </style>
+        {hover !== null && (
+          <style>
+            {'.react-flow__node[data-id="' +
+              hover +
+              '"] .card{outline:2px solid #98dccc;outline-offset:3px}'}
+          </style>
+        )}
         <ReactFlow
           nodes={nodes}
-          edges={edges}
+          edges={styled}
+          edgeTypes={edgeTypes}
+          onNodeMouseEnter={(_, n) => setHover(+n.id)}
+          onNodeMouseLeave={() => setHover(null)}
           minZoom={0.12}
           maxZoom={2.2}
           nodesConnectable={false}
@@ -238,11 +367,12 @@ function Graph({
         <button
           className="focus"
           onClick={() => {
-            setExtra([select]);
-            setTimeout(fit, 80);
+            if (hidden && !context) focusOn();
+            else reveal(select, true, false);
           }}
+          title="Explore the selected file and nearby dependencies"
         >
-          Expand selected
+          {hidden && !context ? "+ " + hidden + " nearby" : "Center selected"}
         </button>
       </div>
     </section>
@@ -399,7 +529,11 @@ function App({ review }: { review: Review }) {
     () => files.map((f, i) => (f.stats ? i : -1)).filter((i) => i >= 0),
     [files],
   );
-  const initial = changes.find((i) => msg(files[i])) ?? changes[0] ?? 0;
+  const initial =
+    changes.find((i) => msg(files[i]) && links[i].length) ??
+    changes.find((i) => links[i].length) ??
+    changes[0] ??
+    0;
   const [sel, pick] = useState(initial),
     [focus, center] = useState(initial),
     [line, jump] = useState(0),
@@ -409,6 +543,13 @@ function App({ review }: { review: Review }) {
     [search, query] = useState<string | null>(null),
     [help, show] = useState(false),
     [history, push] = useState<number[]>([]);
+  const [context, showContext] = useState(false),
+    [depth, changeDepth] = useState(4),
+    [hover, setHover] = useState<number | null>(null);
+  const ids = useMemo(
+    () => neighborhood(files, links, focus, depth, context),
+    [files, links, focus, depth, context],
+  );
   const key = "paths:" + base + head;
   const [done, mark] = useState<number[]>(() => {
     const paths = new Set(JSON.parse(localStorage.getItem(key) || "[]"));
@@ -422,7 +563,14 @@ function App({ review }: { review: Review }) {
     jump(l);
     mode(!files[i].stats || !!l);
     query(null);
-    if (recenter) center(i);
+    if (recenter && !ids.has(i)) center(i);
+    setHover(null);
+    fold((prev) => {
+      const next = new Map(prev);
+      for (const path of prev.keys())
+        if (files[i].path.startsWith(path + "/")) next.delete(path);
+      return next;
+    });
   }
   function reviewed() {
     if (!f.stats) return;
@@ -470,6 +618,11 @@ function App({ review }: { review: Review }) {
   });
   const [allFiles, setAll] = useState(false);
   const [collapsed, fold] = useState(new Map<string, boolean>());
+  useEffect(() => {
+    document
+      .querySelector("aside .selected")
+      ?.scrollIntoView({ block: "nearest" });
+  }, [sel, side, allFiles]);
   const root = useMemo(() => {
     type Directory = { dirs: Map<string, Directory>; ids: number[] };
     const empty = (): Directory => ({ dirs: new Map(), ids: [] });
@@ -487,11 +640,11 @@ function App({ review }: { review: Review }) {
         directory(path.split("/"));
     }
     files.forEach((file, i) => {
-      if (allFiles || file.stats)
+      if (allFiles || file.stats || ids.has(i))
         directory(file.path.split("/").slice(0, -1)).ids.push(i);
     });
     return tree;
-  }, [files, allFiles, review.modules]);
+  }, [files, allFiles, review.modules, ids]);
   function renderTree(dir: typeof root, prefix = ""): React.ReactNode {
     return (
       <>
@@ -563,15 +716,28 @@ function App({ review }: { review: Review }) {
             key={i}
             title={files[i].path}
             onClick={() => open(i, 0, true)}
-            className={"file " + (sel === i ? "selected" : "")}
+            onMouseEnter={() => setHover(i)}
+            onMouseLeave={() => setHover(null)}
+            className={
+              "file " +
+              (sel === i ? "selected " : "") +
+              (hover === i ? "linked " : "") +
+              files[i].status
+            }
           >
-            {done.includes(i) ? (
-              <CheckCircle2 color="#51d8b8" />
+            {ids.has(i) ? (
+              <span className="refCode">{refCode(i)}</span>
             ) : (
               <FileCode2 />
             )}
             <span className="grow">{basename(files[i])}</span>
-            {stats(files[i])}
+            {done.includes(i) ? (
+              <CheckCircle2 color="#51d8b8" />
+            ) : files[i].stats ? (
+              stats(files[i])
+            ) : ids.has(i) ? (
+              <small>context</small>
+            ) : null}
           </button>
         ))}
       </>
@@ -660,11 +826,14 @@ function App({ review }: { review: Review }) {
                 value={allFiles ? "all" : "changed"}
                 onChange={(e) => setAll(e.target.value === "all")}
               >
-                <option value="changed">Changed files</option>
+                <option value="changed">Review files</option>
                 <option value="all">All files</option>
               </select>
               <span className="badge">
-                {allFiles ? files.length : changes.length}
+                {allFiles
+                  ? files.length
+                  : changes.length +
+                    [...ids].filter((i) => !files[i].stats).length}
               </span>
             </header>
             {renderTree(root)}
@@ -672,7 +841,31 @@ function App({ review }: { review: Review }) {
         )}
         {!wide && (
           <ReactFlowProvider>
-            <Graph {...{ files, links, focus, select: sel, open }} />
+            <Graph
+              {...{
+                files,
+                links,
+                ids,
+                select: sel,
+                open,
+                depth,
+                setDepth: (n: number) => {
+                  center(sel);
+                  changeDepth(n);
+                },
+                context,
+                toggleContext: () => {
+                  center(sel);
+                  showContext(!context);
+                },
+                hover,
+                setHover,
+                focusOn: () => {
+                  center(sel);
+                  showContext(true);
+                },
+              }}
+            />
           </ReactFlowProvider>
         )}
         <article className={wide ? "wide" : ""}>
@@ -731,10 +924,14 @@ function App({ review }: { review: Review }) {
             {links[sel].map(({ from, to, label }, k) => {
               const i = from === sel ? to : from;
               return (
-                <button key={k} onClick={() => open(i, 0, true)}>
+                <button
+                  key={k}
+                  title={files[i].path}
+                  onClick={() => open(i, 0, true)}
+                >
                   {from === sel ? <ArrowDownRight /> : <ArrowUpLeft />}
                   {icons(files[i])}
-                  <b className="grow">{title(files[i])}</b>
+                  <b className="grow">{basename(files[i])}</b>
                   <code>{label}</code>
                   <ChevronRight />
                 </button>

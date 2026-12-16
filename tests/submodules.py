@@ -93,6 +93,7 @@ def test(root):
                 page.get_by_text("fixed.py", exact=True).click()
                 page.locator(".code").get_by_text("stable").wait_for()
                 page.get_by_text("math.py", exact=True).click()
+                page.get_by_label("Show unchanged neighbors").click()
                 page.locator(".card").filter(has_text="app").click()
                 page.locator(".code").get_by_text("run").wait_for()
                 browser.close()

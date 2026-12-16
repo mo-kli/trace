@@ -608,3 +608,96 @@ aside .file {
   padding: 0 10px;
   color: #ffcb83;
 }
+.react-flow__node-default {
+  width: 226px !important;
+}
+.cardFile {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 9px 11px 0;
+  font-size: 14px;
+}
+.refCode {
+  font:
+    11px ui-monospace,
+    monospace;
+  color: #91c7ff;
+  background: #213b58;
+  padding: 3px 4px;
+  min-width: 24px;
+  border-radius: 4px;
+  text-align: center;
+}
+.Added .refCode {
+  background: #1b4137;
+  color: #6ce3be;
+}
+.Deleted .refCode {
+  background: #472533;
+  color: #ff9caf;
+}
+.Unchanged .refCode {
+  background: #313c4b;
+  color: #b8c5d6;
+}
+.Unchanged.card {
+  border-style: dashed;
+  background: #141d29;
+}
+.file.linked {
+  background: #263c49;
+  box-shadow: inset 3px 0 #8bdec9;
+}
+.card .row {
+  height: 56px;
+  padding: 7px 11px 9px;
+}
+.row .grow div,
+.row .grow span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.row .grow div {
+  font: 11px monospace;
+  margin-top: 3px;
+}
+.row .grow span {
+  color: #c6d1de;
+  font-size: 12px;
+}
+.mode {
+  border: var(--border);
+  font-size: 12px;
+  color: #b7c7da;
+}
+.mode[aria-pressed="true"] {
+  color: var(--mint);
+  background: #193433;
+}
+.graphBar {
+  flex-wrap: wrap;
+  height: auto;
+  min-height: 52px;
+  padding: 6px 12px;
+}
+.file.Unchanged small {
+  color: #97a9c1;
+}
+.canvas .react-flow__handle {
+  opacity: 0;
+}
+.card {
+  height: 86px;
+}
+.card:has(.symbols) {
+  height: 178px;
+}
+.card .symbols {
+  margin-top: 2px;
+}
+.react-flow__edge-text {
+  pointer-events: none;
+}
