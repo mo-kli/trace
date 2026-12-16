@@ -36,7 +36,29 @@ Run `trace --browse` from any directory and open the printed loopback address. I
 
 Click an initialized submodule in the side pane to browse its own refs and use Parent repository to go back. Root reviews expand the committed pins automatically. Git previews count a changed submodule pin as one path, so expanded review totals can differ. The picker reads committed objects only, including objects in a second local clone via Git alternates. It does not fetch, switch branches or stage files. Stack creation still requires both commits to be available in the checkout running the stack helper.
 
-Architecture groups inferred links by directory pair. Cross-file calls need import or include evidence. Focus with Context enabled also shows weaker name matches labeled Possible. Groups shows at most eight batches by default, bounded by the comparison commit count with a minimum of one. Select Detailed for smaller dependency groups. Export uses the selected granularity, including hidden tests.
+## Try the architecture prototypes
+
+Open **Architecture** on a comparison. Both views use indexed declarations and inferred relationships touching changed files. Directory boundaries approximate components. Wide directories fold into alphabetical ranges of siblings. Select **Explore** to drill down and use the breadcrumb to return. Each level shows connections within that scope.
+
+- **Map** draws up to 16 areas and prioritizes the 24 pairs with the most changed links. The inspector includes lower-ranked pairs. A selected pair can also appear on the map.
+- **Matrix** shows every directed pair at the current level. Read across a row for outgoing relationships. Diagonal cells represent links within one area. Select a populated cell to inspect evidence or a row name to see changed declarations.
+- **Links** retains the searchable before, changes and after lists with repository-wide scope available.
+
+Signed link counts show added and removed relationships. Unsigned counts show unchanged relationships. An import and a call can count separately. File totals count lines. Click a file for its diff or a current declaration for its source. Unchanged neighbors can reveal stale callers. Static inference can miss runtime wiring and symbol coverage depends on the language.
+
+For a small Python example run the following from the built checkout.
+
+```sh
+trace_bin="$PWD/target/release/trace"
+demo=$(./architecture-demo.sh)
+(cd "$demo" && "$trace_bin" review main...HEAD)
+```
+
+Look at the outgoing links from **orders** to see where receipt handling moved. Select **billing** and compare the two signatures for `charge`. The unchanged **reporting** caller still passes one argument.
+
+## Other review tools
+
+Architecture → Links groups inferred links by directory pair. Cross-file calls need import or include evidence. Focus with Context enabled also shows weaker name matches labeled Possible. Groups shows at most eight batches by default, bounded by the comparison commit count with a minimum of one. Select Detailed for smaller dependency groups. Export uses the selected granularity, including hidden tests.
 
 ## Review a real branch or GitHub PR
 

@@ -13,6 +13,8 @@ import type { FileInfo } from "./model";
 import type { Link } from "./architecture";
 import "./component.css";
 export type Props = {
+  matrix: boolean;
+  showMatrix: () => void;
   files: FileInfo[];
   before: Link[][];
   links: Link[][];
@@ -37,6 +39,8 @@ function delta(p: Pair) {
   );
 }
 export function ComponentView({
+  showMatrix,
+  matrix,
   files,
   before,
   links,
@@ -53,6 +57,7 @@ export function ComponentView({
     [context, toggle] = useState(true);
   const [choice, pick] = useState(""),
     [limit, more] = useState(40);
+  const [limitByFile, setLimits] = useState<Record<number, number>>({});
   function choose(key: string) {
     pick(key);
     more(40);
@@ -184,6 +189,9 @@ export function ComponentView({
       },
     ];
   });
+  const omitted =
+    ranked.filter(([, p]) => context || p.added || p.removed).length -
+    edges.length;
   const members =
     area?.ids
       .filter(matches)
@@ -244,28 +252,120 @@ export function ComponentView({
         />
       </div>
       <div className="atlasGrid">
-        <div className="componentMap">
-          <ReactFlow
-            key={trail.length}
-            nodes={nodes}
-            edges={edges}
-            fitView
-            fitViewOptions={{ padding: 0.12, maxZoom: 1.2 }}
-            minZoom={0.05}
-            nodesDraggable={false}
-            nodesConnectable={false}
-            onNodeClick={(_, n) => choose(n.id)}
-            onEdgeClick={(_, e) => choose(e.id)}
-          >
-            <Background gap={22} color="#2b3849" />
-            <Controls showInteractive={false} />
-          </ReactFlow>
-          <div className="componentKey">
-            <em>+ Added</em>
-            <i>− Removed</i>
-            <span>Unchanged</span>
+        {!areas.length ? (
+          <p>No visible changes in this comparison.</p>
+        ) : matrix ? (
+          <div className="dependencyMatrix">
+            <table aria-label="Inferred dependencies by component">
+              <thead>
+                <tr>
+                  <th>
+                    From ↓　To →<small>Changed lines</small>
+                  </th>
+                  {areas.map((a, i) => (
+                    <th key={i} scope="col">
+                      <button
+                        title={a.name}
+                        aria-pressed={(pair?.to ?? selected) === i}
+                        onClick={() => choose(String(i))}
+                      >
+                        {a.name.split("/").pop()}
+                      </button>
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {areas.map((a, i) => (
+                  <tr key={i}>
+                    <th scope="row">
+                      <button
+                        title={a.name}
+                        aria-pressed={(pair?.from ?? selected) === i}
+                        style={{ opacity: a.ids.some(matches) ? 1 : 0.35 }}
+                        onClick={() => choose(String(i))}
+                      >
+                        <strong>{a.name}</strong>
+                        <small>
+                          {a.changed.length ? (
+                            <>
+                              <em>+{a.plus}</em> <i>−{a.minus}</i> ·{" "}
+                              {a.changed.length} changed
+                            </>
+                          ) : (
+                            "Context"
+                          )}
+                        </small>
+                      </button>
+                    </th>
+                    {areas.map((b, j) => {
+                      const key = i + "-" + j,
+                        p = pairs.get(key);
+                      const title = a.name + " → " + b.name;
+                      if (!p || (!context && !p.added && !p.removed))
+                        return (
+                          <td
+                            key={j}
+                            className={i === j ? "diagonal" : ""}
+                            title={title}
+                          />
+                        );
+                      const color = hue(p);
+                      const alpha = Math.min(
+                        82,
+                        24 + Math.round(11 * Math.log2(p.items.length)),
+                      ).toString(16);
+                      return (
+                        <td key={j}>
+                          <button
+                            aria-pressed={p === pair}
+                            title={title + " · " + p.items.length + " total"}
+                            aria-label={title + " " + delta(p)}
+                            onClick={() => choose(key)}
+                            style={{
+                              background: color + alpha,
+                              color: p.added || p.removed ? color : "#acbdd3",
+                            }}
+                          >
+                            {delta(p)}
+                          </button>
+                        </td>
+                      );
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
-        </div>
+        ) : (
+          <div className="componentMap">
+            <ReactFlow
+              key={trail.length}
+              nodes={nodes}
+              edges={edges}
+              fitView
+              fitViewOptions={{ padding: 0.12, maxZoom: 1.2 }}
+              minZoom={0.05}
+              nodesDraggable={false}
+              nodesConnectable={false}
+              onNodeClick={(_, n) => choose(n.id)}
+              onEdgeClick={(_, e) => choose(e.id)}
+            >
+              <Background gap={22} color="#2b3849" />
+              <Controls showInteractive={false} />
+            </ReactFlow>
+            {omitted > 0 && (
+              <button className="matrixShortcut" onClick={showMatrix}>
+                {omitted} more connections · View matrix →
+              </button>
+            )}
+            <div className="componentKey">
+              <em>+ Added</em>
+              <i>− Removed</i>
+              <span>Unchanged</span>
+            </div>
+          </div>
+        )}
         <div className="inspectArea" key={choice + trail.length}>
           {pair ? (
             <>
@@ -332,6 +432,7 @@ export function ComponentView({
                 <h4>Files & declarations · {members.length}</h4>
                 {members.slice(0, limit).map((i) => {
                   const f = files[i];
+                  const edits = declarations(f);
                   return (
                     <div key={i} className="apiEntry">
                       <button title={f.path} onClick={() => open(i)}>
@@ -340,32 +441,48 @@ export function ComponentView({
                       </button>
                       {f.stats ? (
                         <small>
-                          <em>+{f.stats[0]}</em> <i>−{f.stats[1]}</i>　
+                          <em>+{f.stats[0]}</em> <i>−{f.stats[1]}</i>
+                          {" · "}
                           {f.signals?.join(" · ") || f.status}
                         </small>
                       ) : (
                         <small>Unchanged</small>
                       )}
-                      {declarations(f).map(({ prior, current }, j) => (
+                      {edits
+                        .slice(0, limitByFile[i] ?? 6)
+                        .map(({ prior, current }, j) => (
+                          <button
+                            className="signatureDiff"
+                            key={j}
+                            onClick={() => open(i, current?.line)}
+                          >
+                            {prior && (
+                              <i>
+                                − {prior.signature}{" "}
+                                {prior.kind === "Field" && prior.name}
+                              </i>
+                            )}
+                            {current && (
+                              <em>
+                                + {current.signature}{" "}
+                                {current.kind === "Field" && current.name}
+                              </em>
+                            )}
+                          </button>
+                        ))}
+                      {edits.length > (limitByFile[i] ?? 6) && (
                         <button
-                          className="signatureDiff"
-                          key={j}
-                          onClick={() => open(i, current?.line)}
+                          onClick={() =>
+                            setLimits({
+                              ...limitByFile,
+                              [i]: (limitByFile[i] ?? 6) + 30,
+                            })
+                          }
                         >
-                          {prior && (
-                            <i>
-                              − {prior.signature}{" "}
-                              {prior.kind === "Field" && prior.name}
-                            </i>
-                          )}
-                          {current && (
-                            <em>
-                              + {current.signature}{" "}
-                              {current.kind === "Field" && current.name}
-                            </em>
-                          )}
+                          More declarations ·{" "}
+                          {edits.length - (limitByFile[i] ?? 6)}
                         </button>
-                      ))}
+                      )}
                     </div>
                   );
                 })}
@@ -380,9 +497,14 @@ export function ComponentView({
         </div>
       </div>
       <small>
-        {ranked.length > 24 ? "Top 24 connections shown · " : ""}Directory
-        boundaries · Numbers on arrows count inferred links. Select a component
-        or arrow to inspect changes.
+        {matrix ? (
+          "Read across a row to see its outgoing links. Signed counts show additions and removals, plain counts show unchanged links. Diagonal cells are internal."
+        ) : (
+          <>
+            Directory boundaries · Numbers on arrows count inferred links.
+            Select a component or arrow to inspect changes.
+          </>
+        )}
       </small>
     </>
   );
