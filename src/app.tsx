@@ -1,3 +1,4 @@
+import { Groups } from "./Groups";
 import { Architecture } from "./Architecture";
 import { Divider } from "./Divider";
 import { useCamera, CameraContext, type Camera } from "./camera";
@@ -1689,6 +1690,15 @@ function App({ review }: { review: Review }) {
           {range}
         </span>
         <div className="grow" />
+        <Groups
+          review={review}
+          links={allLinks}
+          done={done}
+          open={(i) => {
+            if (tests.has(i)) setHideTests(false);
+            focusFile(i);
+          }}
+        />
         <Architecture
           files={files}
           links={allLinks}

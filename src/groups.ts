@@ -1,0 +1,114 @@
+import type { FileInfo, Review } from "./model";
+import type { Link } from "./architecture";
+
+// Prefer direct relationships and keep high-degree utilities from absorbing an entire review.
+export function groupChanges(files: FileInfo[], links: Link[][]) {
+  const ids = files.flatMap((f, i) => (f.stats ? [i] : []));
+  const owner = new Map(ids.map((i) => [i, [i]]));
+  const edges = ids
+    .flatMap((i) =>
+      links[i]
+        .filter((e) => e.from === i && owner.has(e.to))
+        .map((e) => {
+          const weight = /header|implementation|stub|test|counterpart/.test(
+            e.label,
+          )
+            ? 12
+            : /\.msg$/.test(files[i].path + files[e.to].path) ||
+                files[i].path.endsWith(".msg")
+              ? 8
+              : e.label.endsWith("()")
+                ? 5
+                : 2;
+          return { ...e, score: weight / Math.sqrt(1 + links[e.to].length) };
+        }),
+    )
+    .sort((a, b) => b.score - a.score);
+  for (const e of edges) {
+    const a = owner.get(e.from)!,
+      b = owner.get(e.to)!;
+    if (a === b || a.length + b.length > 12 || e.score < 0.65) continue;
+    a.push(...b);
+    for (const j of b) owner.set(j, a);
+  }
+  const buckets = new Map<string, number[]>();
+  for (const i of ids) {
+    if (owner.get(i)!.length > 1 || links[i].length) continue;
+    const path = files[i].path,
+      key =
+        path.slice(0, path.lastIndexOf("/") + 1) + "|" + path.split(".").pop();
+    let bucket = buckets.get(key);
+    if (!bucket || bucket.length >= 8) buckets.set(key, (bucket = []));
+    bucket.push(i);
+    owner.set(i, bucket);
+  }
+  const groups = [...new Set(owner.values())];
+  const deps = new Map(groups.map((g) => [g, new Set<number[]>()]));
+  for (const e of edges) {
+    let a = owner.get(e.from)!,
+      b = owner.get(e.to)!;
+    if (files[e.from].path.endsWith(".msg")) [a, b] = [b, a];
+    if (a !== b) deps.get(a)!.add(b);
+  }
+  const ordered: number[][] = [],
+    remaining = new Set(groups);
+  while (remaining.size) {
+    const next =
+      [...remaining].find(
+        (g) => ![...deps.get(g)!].some((x) => remaining.has(x)),
+      ) ?? remaining.values().next().value!;
+    ordered.push(next);
+    remaining.delete(next);
+  }
+  return ordered;
+}
+export function plan(review: Review, groups: number[][], links: Link[][]) {
+  const { base, head, files, modules } = review;
+  const roots = Object.keys(modules)
+    .filter((p) => modules[p].base !== modules[p].head)
+    .sort((a, b) => a.length - b.length)
+    .filter((p, _, paths) => !paths.some((q) => p.startsWith(q + "/")));
+  const layers = groups.map((ids) => {
+    const anchor = ids.reduce((a, b) =>
+      links[b].length > links[a].length ? b : a,
+    );
+    const members = new Set(ids);
+    const evidence = ids.map((i) => ({
+      path: files[i].path,
+      status: files[i].status,
+      stats: files[i].stats,
+      signals: files[i].signals,
+      topics: files[i].topics,
+      related: links[i]
+        .slice(0, 20)
+        .map((e) => ({
+          label: e.label,
+          path: files[e.from === i ? e.to : e.from].path,
+          withinGroup: members.has(e.from === i ? e.to : e.from),
+        })),
+    }));
+    return {
+      title:
+        files[anchor].status +
+        " " +
+        files[anchor].path +
+        (ids.length > 1 ? " and related files" : ""),
+      paths: evidence
+        .map((f) => f.path)
+        .filter((p) => !roots.some((q) => p.startsWith(q + "/"))),
+      evidence,
+    };
+  });
+  for (const path of roots) {
+    const affected = layers.filter((l) =>
+      l.evidence.some((f) => f.path.startsWith(path + "/")),
+    );
+    const evidence = affected.flatMap((l) =>
+      l.evidence.filter((f) => f.path.startsWith(path + "/")),
+    );
+    for (const l of affected)
+      l.evidence = l.evidence.filter((f) => !f.path.startsWith(path + "/"));
+    layers.push({ title: "Update submodule " + path, paths: [path], evidence });
+  }
+  return { base, head, layers: layers.filter((l) => l.paths.length) };
+}
