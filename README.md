@@ -61,18 +61,18 @@ Multi-file reviews start in Overview. Press **O** or choose **Overview** to see 
 
 [Overview screenshot](docs/overview.png) · [Inline edits screenshot](docs/zoom.png)
 
-Select a file to inspect its diff. Use its arrow to open the focused neighborhood. The meter shows relative edit volume on a logarithmic scale with green additions and red deletions. Exact totals sit alongside it. Double-click a focused card to zoom to symbols, then again for a preview of the first 100 changed lines. Select an edit to jump directly to the patch, including removed lines. Scroll or pinch to zoom continuously.
+Click a file in Overview, a cluster or the sidebar to open its diff and fit its local Focus graph. Hover to read full paths. The meter shows relative edit volume on a logarithmic scale with green additions and red deletions. Exact totals sit alongside it. Double-click a focused card to zoom to symbols, then again for a preview of the first 100 changed lines. Select an edit to jump directly to the patch, including removed lines. Scroll or pinch to zoom continuously.
 
 ### Explore cluster
 
-Choose **Explore cluster** for the entire connected group. The sidebar, J/K navigation and Review first follow that cluster. The PR progress bar remains global. The arrow beside an individual file opens its local Focus view instead.
+Choose **Explore cluster** for the entire connected group. The sidebar, J/K navigation and Review first follow that cluster. The PR progress bar remains global. Click an individual file to enter Focus.
 
 - [At a distance](docs/cluster.png), stacked cards summarize groups by representative filename, file count and total line changes. Arrows retain dependency direction. A number on a line counts distinct directed file pairs. Width grows with each doubling, up to 7 px. Focus uses the number of distinct link labels between two files.
 - The top stripe counts each file once by type. Hubs show the leading file type and role, or the two leading types when there are no roles. Roles overlap with types. For example, **Py 72 · Test 24** in a 72-file hub means 24 of the Python files are tests. **+N** indicates more categories. Open **Key** and hover over the hub for a full breakdown. The bottom bar shows edit volume. Green and red show additions and removals. The bar uses a logarithmic scale and fills at 1,023 edited lines. Binary files contribute to file counts only. Hover over a badge for its meaning and group count. **Key** explains the colors. ROS topic detection and file paths supply the categories.
 - Drag the zoom slider in the cluster or Focus view. The label tracks the current level from Map through Names, Files, Symbols and Code.
 - Click a stack or zoom in to [reveal its branches](docs/neighborhood.png). Zoom further for the same file cards, symbols and inline edits as Focus. **Locate file** jumps to the selection. **Fit cluster** restores the whole graph. The sidebar keeps the full cluster throughout.
 
-- **Focus** opens a 12-file neighborhood around the selection. Return with **Cluster**. **Overview** returns to the whole PR.
+- **Focus** opens a 12-file neighborhood around the selection. Zooming out stops at the full local graph. Pause briefly and scroll out again to return to the cluster, or choose **Cluster**. **Overview** returns to the whole PR.
 
 Trace combines normalized weighted PageRank (60%, damping 0.85) and weighted degree (40%) on the undirected change graph. Structural links such as imports get weight 0.12 versus 1 for calls and topics. The strongest link per pair wins. Behavioral evidence scales the result. Changed decisions and ROS nodes are favored over pure enum modules, import-only targets and cosmetic edits. It selects up to nine hubs, rewarding distance and additional coverage. Each file belongs to its nearest hub by hop count. Earlier seeds win ties. This is a navigation aid based on inferred links. A low hub score does not imply a safe change. Review first keeps its own ordering.
 

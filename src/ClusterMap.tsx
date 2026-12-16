@@ -230,7 +230,7 @@ export function ClusterMap({
                         ),
                         duration: 360,
                       })
-                    : show(i);
+                    : focus(i);
                 return (
                   <div
                     key={i + "-" + b.files.length}
@@ -251,9 +251,6 @@ export function ClusterMap({
                     onMouseEnter={() => setHover(i)}
                     onMouseLeave={() => setHover(null)}
                     onClick={open}
-                    onDoubleClick={() =>
-                      !group && locate(i, zoom > 1.17 ? 1.8 : 1.35)
-                    }
                   >
                     {group || zoom < 0.85 ? (
                       <SummaryCard
@@ -271,6 +268,9 @@ export function ClusterMap({
             </div>
           </ViewportPortal>
         </ReactFlow>
+        {hover !== null && active && (
+          <div className="pathHint">{files[hover].path}</div>
+        )}
         <div className="legend mapKey">
           <button aria-expanded={keyOpen} onClick={() => showKey(!keyOpen)}>
             {hover !== null && active && hovered ? (

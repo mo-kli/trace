@@ -1394,3 +1394,73 @@ aside .file {
   max-height: 55vh;
   overflow: auto;
 }
+aside .file .grow,
+aside .folder .grow,
+.priority .grow b,
+.islandRow .grow,
+.fileHeader .grow {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.35;
+}
+.fileHeader {
+  height: auto;
+  min-height: 52px;
+  padding-block: 6px;
+}
+.card.longName .cardFile {
+  padding: 4px 7px 0;
+  gap: 4px;
+}
+.card.longName .cardFile b,
+.hubHeading strong,
+.summaryTitle strong {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-height: 1.14;
+}
+.card.longName .cardFile b {
+  font-size: 12px;
+}
+.longName .cardTotals {
+  margin-top: 0;
+  padding-top: 4px;
+}
+.longName .snippet,
+.canvas .longName .symbols {
+  margin-top: 2px;
+}
+.hubHeading strong {
+  font-size: 17px;
+}
+.summaryTitle strong {
+  font-size: 19px;
+}
+.pathHint {
+  position: absolute;
+  bottom: 80px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 94%;
+  pointer-events: none;
+  overflow-wrap: anywhere;
+  color: #e4efff;
+  background: #101b29f5;
+  border: 1px solid #425971;
+  border-radius: 6px;
+  font: 12px/1.45 monospace;
+  padding: 5px 9px;
+}
+@container (max-width:410px) {
+  .pathHint {
+    bottom: 128px;
+  }
+}
+.pathHint.localPath {
+  top: 12px;
+  bottom: auto;
+}

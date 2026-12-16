@@ -7,16 +7,19 @@ import { useEffect, useMemo, useState, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
   ReactFlow,
+  getViewportForBounds,
   BaseEdge,
   type EdgeProps,
   Background,
   MarkerType,
   ReactFlowProvider,
   useReactFlow,
+  useStore,
   Position,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
-import { neighborhood, connections, refCode } from "./graph";
+import { focusStop } from "./focusZoom";
+import { clusters, neighborhood, connections, refCode } from "./graph";
 import { Overview, Delta } from "./Overview";
 import { changedLines, flowChanges, functionEdits } from "./graph";
 import dagre from "dagre";
@@ -487,7 +490,12 @@ function FileCard({
   const detail = zoom > 1.17,
     close = zoom > 1.55;
   return (
-    <div title={f.path} className={"card " + f.status}>
+    <div
+      title={f.path}
+      className={
+        "card " + f.status + (basename(f).length > 18 ? " longName" : "")
+      }
+    >
       <div className="cardFile">
         <span className="refCode">{refCode(i)}</span>
         <b className="grow">{basename(f)}</b>
@@ -576,24 +584,38 @@ function Graph({
   const compact = zoom < 0.49 ? 2 : zoom < 0.85 ? 1 : 0;
   const detail = zoom > 1.17;
   const close = zoom > 1.55;
-  const { nodes, edges } = useMemo(() => {
+  const aspect = useStore(
+    (s) => s.width / Math.max(1, s.height - Math.min(160, s.height * 0.4)),
+  );
+  const { g, edges, horizontal } = useMemo(() => {
     const routes = connections(ids, links);
-    const height = 134;
-    const g = new dagre.graphlib.Graph()
-      .setGraph({ nodesep: 36, ranksep: 62, edgesep: 24, rankdir: "TB" })
-      .setDefaultEdgeLabel(() => ({}));
-    for (const i of ids) g.setNode(String(i), { width: 226, height });
-    for (const { from, to, labels } of routes) {
-      const text = labels.length > 1 ? labels.length + " links" : labels[0];
-      const caption = text.length > 21 ? text.slice(0, 20) + "…" : text;
-      g.setEdge(String(from), String(to), {
-        width: caption.length * 7.5 + 14,
-        height: 22,
-        labelpos: "c",
-        label: caption,
-      });
+    function arrange(rankdir: "TB" | "LR") {
+      const g = new dagre.graphlib.Graph()
+        .setGraph({ nodesep: 36, ranksep: 62, edgesep: 24, rankdir })
+        .setDefaultEdgeLabel(() => ({}));
+      for (const i of ids) g.setNode(String(i), { width: 226, height: 134 });
+      for (const { from, to, labels } of routes) {
+        const text = labels.length > 1 ? labels.length + " links" : labels[0];
+        const caption = text.length > 21 ? text.slice(0, 20) + "…" : text;
+        g.setEdge(String(from), String(to), {
+          width: caption.length * 7.5 + 14,
+          height: 22,
+          labelpos: "c",
+          label: caption,
+        });
+      }
+      dagre.layout(g);
+      return g;
     }
-    dagre.layout(g);
+    const top = arrange("TB");
+    const size = (graph: typeof top) =>
+      Math.max(graph.graph().width! / aspect, graph.graph().height!);
+    const across =
+      aspect > 0 && top.graph().width! > top.graph().height! * aspect
+        ? arrange("LR")
+        : null;
+    const g = across && size(across) < size(top) * 0.9 ? across : top;
+    const horizontal = g === across;
     const edges = routes.map(({ from, to, labels }) => {
       const route = g.edge(String(from), String(to));
       return {
@@ -608,35 +630,39 @@ function Graph({
         markerEnd: { type: MarkerType.ArrowClosed, color: "#93a9c1" },
       };
     });
-    const nodes = [...ids].map((i) => {
-      const f = files[i],
-        pos = g.node(String(i));
-      return {
-        id: String(i),
-        position: { x: pos.x - 113, y: pos.y - height / 2 },
-        sourcePosition: Position.Bottom,
-        targetPosition: Position.Top,
-        data: {
-          label: compact ? (
-            <SummaryCard
-              f={f}
-              count={1}
-              stats={summarize([f], [0])}
-              tiny={compact === 2}
-            />
-          ) : (
-            <FileCard
-              i={i}
-              f={f}
-              zoom={close ? 2 : detail ? 1.3 : 1}
-              open={(id, l) => handler.current(id, l)}
-            />
-          ),
-        },
-      };
-    });
-    return { nodes, edges };
-  }, [ids, detail, close, files, links, compact]);
+    return { g, edges, horizontal };
+  }, [ids, links, aspect]);
+  const nodes = useMemo(
+    () =>
+      [...ids].map((i) => {
+        const f = files[i],
+          pos = g.node(String(i));
+        return {
+          id: String(i),
+          position: { x: pos.x - 113, y: pos.y - 67 },
+          sourcePosition: horizontal ? Position.Right : Position.Bottom,
+          targetPosition: horizontal ? Position.Left : Position.Top,
+          data: {
+            label: compact ? (
+              <SummaryCard
+                f={f}
+                count={1}
+                stats={summarize([f], [0])}
+                tiny={compact === 2}
+              />
+            ) : (
+              <FileCard
+                i={i}
+                f={f}
+                zoom={close ? 2 : detail ? 1.3 : 1}
+                open={(id, l) => handler.current(id, l)}
+              />
+            ),
+          },
+        };
+      }),
+    [ids, detail, close, files, g, horizontal, compact],
+  );
   const active = hover !== null && ids.has(hover) ? hover : select;
   const styled = edges.map((e) => {
     const near = +e.source === active || +e.target === active;
@@ -651,9 +677,43 @@ function Graph({
       zIndex: near ? 1 : 0,
     };
   });
-  const fit = () =>
-    flow.fitView({ padding: 0.15, maxZoom: 1.08, duration: 200 });
   const canvas = useRef<HTMLDivElement>(null);
+  const stop = useRef(focusStop());
+  const [atStop, markStop] = useState(false);
+  function fitted() {
+    const el = canvas.current!;
+    const bounds = flow.getNodesBounds(flow.getNodes());
+    // Reserve room for the floating legend and the controls below.
+    const inset = Math.min(80, el.clientHeight * 0.2);
+    const v = getViewportForBounds(
+      bounds,
+      el.clientWidth,
+      el.clientHeight - inset * 2,
+      0.03,
+      1.08,
+      0.12,
+    );
+    return { ...v, y: v.y + inset };
+  }
+  const fit = (duration = 200) => flow.setViewport(fitted(), { duration });
+  function zoomOut(pixels: number) {
+    if (!returnCluster) return false;
+    const target = fitted(),
+      current = flow.getViewport();
+    if (current.zoom * Math.pow(2, -pixels * 0.002) > target.zoom * 1.005)
+      return false;
+    if (
+      Math.abs(current.zoom - target.zoom) > 0.005 ||
+      Math.abs(current.x - target.x) > 2 ||
+      Math.abs(current.y - target.y) > 2
+    ) {
+      stop.current.reset();
+      fit(0);
+    }
+    markStop(true);
+    if (stop.current.push(performance.now(), pixels)) returnCluster();
+    return true;
+  }
   function reveal(id: number, force = false, bound = true) {
     const node = flow.getNode(String(id)),
       el = canvas.current;
@@ -692,13 +752,15 @@ function Graph({
     }
   }
   useEffect(() => {
-    const t = setTimeout(async () => {
-      await flow.fitView({ padding: 0.15, maxZoom: 1.08 });
-      if (flow.getZoom() < 0.75) reveal(select, true);
-    }, 70);
+    stop.current.reset();
+    markStop(false);
+    const t = setTimeout(() => fit(0), 70);
     return () => clearTimeout(t);
-  }, [ids]);
+  }, [ids, aspect]);
+  const lastSelect = useRef(select);
   useEffect(() => {
+    if (lastSelect.current === select) return;
+    lastSelect.current = select;
     const t = setTimeout(() => reveal(select), 285);
     return () => clearTimeout(t);
   }, [select]);
@@ -745,6 +807,20 @@ function Graph({
       <div
         className="canvas"
         ref={canvas}
+        onWheelCapture={(e) => {
+          if ((e.target as HTMLElement).closest(".nowheel,.tools")) return;
+          if (e.deltaY < 0) {
+            stop.current.reset();
+            markStop(false);
+            return;
+          }
+          if (!e.deltaY) return;
+          const pixels =
+            e.deltaY *
+            (e.deltaMode === 1 ? 25 : e.deltaMode === 2 ? 500 : 1) *
+            (e.ctrlKey ? 10 : 1);
+          if (zoomOut(pixels)) e.stopPropagation();
+        }}
         onDoubleClickCapture={() => {
           const { id, time } = lastClick.current;
           if (!id || performance.now() - time > 650) return;
@@ -762,7 +838,7 @@ function Graph({
         <style>
           {'.react-flow__node[data-id="' +
             select +
-            '"] .card{border-color:var(--mint);box-shadow:0 0 0 3px #4cd8b326,0 6px 18px #0006;background:#142e31}'}
+            '"] :is(.card,.summary){border-color:var(--mint);box-shadow:0 0 0 3px #4cd8b326,0 6px 18px #0006;background:#142e31}'}
         </style>
         {hover !== null && (
           <style>
@@ -777,15 +853,21 @@ function Graph({
           edgeTypes={edgeTypes}
           onNodeMouseEnter={(_, n) => setHover(+n.id)}
           onNodeMouseLeave={() => setHover(null)}
-          minZoom={0.12}
+          minZoom={0.03}
           maxZoom={3.2}
           nodesConnectable={false}
           nodesDraggable={false}
           zoomOnDoubleClick={false}
-          onMove={(event, v) => {
+          onMove={(_, v) => {
             setZoom(v.zoom);
-            if (event && returnCluster && v.zoom < 0.44 && v.zoom < zoom)
-              returnCluster();
+            if (
+              v.zoom > zoom + 0.001 &&
+              canvas.current &&
+              v.zoom > fitted().zoom + 0.005
+            ) {
+              markStop(false);
+              stop.current.reset();
+            }
           }}
           onNodeClick={(_, n) => {
             lastClick.current = { id: n.id, time: performance.now() };
@@ -796,18 +878,26 @@ function Graph({
         >
           <Background gap={20} size={1} color="#354051" />
         </ReactFlow>
-        <div className="legend">
-          {["Modified", "Added", "Deleted", "Unchanged"].map((s) => (
-            <span className={s} key={s}>
-              <u />
-              {s}
-            </span>
-          ))}
-        </div>
+        {!atStop && (hover !== null || compact !== 0) ? (
+          <div className="pathHint localPath">{files[active].path}</div>
+        ) : (
+          <div className="legend">
+            {atStop
+              ? "Full neighborhood · Scroll out again for cluster"
+              : ["Modified", "Added", "Deleted", "Unchanged"].map((s) => (
+                  <span className={s} key={s}>
+                    <u />
+                    {s}
+                  </span>
+                ))}
+          </div>
+        )}
         <div className="tools">
           <button
             title="Zoom out"
-            onClick={() => flow.zoomOut({ duration: 220 })}
+            onClick={() => {
+              if (!zoomOut(132)) flow.zoomOut({ duration: 180 });
+            }}
           >
             <Minus />
           </button>
@@ -818,7 +908,7 @@ function Graph({
           >
             <Plus />
           </button>
-          <button title="Fit graph" onClick={fit}>
+          <button title="Fit graph" onClick={() => fit()}>
             <Maximize />
           </button>
         </div>
@@ -1072,6 +1162,17 @@ function App({ review }: { review: Review }) {
       return next;
     });
   }
+  function focusFile(i: number, l = 0) {
+    open(i, l);
+    center(i);
+    mapCluster(false);
+    setOverview(false);
+    if (!cluster?.members.includes(i)) {
+      const { groups } = clusters(changes, links);
+      const k = groups.findIndex((group) => group.includes(i));
+      setCluster(k < 0 ? null : { members: groups[k], number: k + 1 });
+    }
+  }
   function reviewed() {
     if (!f.stats) return;
     const d = done.includes(sel)
@@ -1234,7 +1335,7 @@ function App({ review }: { review: Review }) {
           <button
             key={i}
             title={files[i].path}
-            onClick={() => open(i, 0, true)}
+            onClick={() => focusFile(i)}
             onMouseEnter={() => setHover(i)}
             onMouseLeave={() => setHover(null)}
             className={
@@ -1370,7 +1471,7 @@ function App({ review }: { review: Review }) {
                   <button
                     key={i}
                     title={files[i].path}
-                    onClick={() => open(i, 0, true)}
+                    onClick={() => focusFile(i)}
                     onMouseEnter={() => setHover(i)}
                     onMouseLeave={() => setHover(null)}
                     className={
@@ -1432,14 +1533,8 @@ function App({ review }: { review: Review }) {
                   fold(new Map());
                 }}
                 done={done}
-                choose={(i) => open(i, 0, true)}
-                local={(i) => {
-                  open(i);
-                  mapCluster(false);
-                  setCluster(null);
-                  center(i);
-                  setOverview(false);
-                }}
+                choose={focusFile}
+                local={focusFile}
                 select={sel}
                 hover={hover}
                 setHover={setHover}
@@ -1456,11 +1551,7 @@ function App({ review }: { review: Review }) {
                 card={(i, z, show) => (
                   <FileCard i={i} f={files[i]} zoom={z} open={show} />
                 )}
-                focus={(i) => {
-                  open(i);
-                  center(i);
-                  mapCluster(false);
-                }}
+                focus={focusFile}
                 overview={() => setOverview(true)}
               />
             ) : (
@@ -1504,7 +1595,7 @@ function App({ review }: { review: Review }) {
           </ReactFlowProvider>
         )}
         <article className={wide ? "wide" : ""}>
-          <header>
+          <header className="fileHeader">
             <button
               title="Previous file"
               disabled={!history.length}
@@ -1588,7 +1679,7 @@ function App({ review }: { review: Review }) {
                 <button
                   key={k}
                   title={files[i].path}
-                  onClick={() => open(i, 0, true)}
+                  onClick={() => focusFile(i)}
                 >
                   {from === sel ? <ArrowDownRight /> : <ArrowUpLeft />}
                   {icons(files[i])}
@@ -1659,11 +1750,11 @@ function App({ review }: { review: Review }) {
                   onChange={(e) => query(e.target.value)}
                   onKeyDown={(e) => {
                     if (e.key === "Enter" && results.length)
-                      open(results[0].i, results[0].line, true);
+                      focusFile(results[0].i, results[0].line);
                   }}
                 />
                 {results.map(({ i, line, label }, k) => (
-                  <button key={k} onClick={() => open(i, line, true)}>
+                  <button key={k} onClick={() => focusFile(i, line)}>
                     {icons(files[i])}
                     {label}
                   </button>

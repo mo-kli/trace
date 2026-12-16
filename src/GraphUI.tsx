@@ -147,7 +147,7 @@ export function ZoomBar({
   const flow = useReactFlow();
   const stops = cluster
     ? [0.001, 0.05, 0.22, 0.53, 0.85, 1.17, 1.55, 2.2]
-    : [0.12, 0.32, 0.53, 0.85, 1.17, 1.55, 3.2];
+    : [0.03, 0.32, 0.53, 0.85, 1.17, 1.55, 3.2];
   const stage =
     zoom > 1.55
       ? "Code"
