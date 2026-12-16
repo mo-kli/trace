@@ -15,6 +15,7 @@ export function Explorer({
 }) {
   const [chosen, choose] = useState("");
   const [limit, more] = useState(40);
+  const maximum=sections.reduce((n,s)=>Math.max(n,s.weight),1);
   const active = sections.find((s) => s.key === chosen) ?? sections[0];
   if (!active)
     return (
@@ -37,7 +38,7 @@ export function Explorer({
             <span>{s.meta}</span>
             <div
               style={{
-                width: Math.max(2, (100 * s.weight) / sections[0].weight) + "%",
+                width: Math.max(2, (100 * s.weight) / maximum) + "%",
               }}
             />
           </button>

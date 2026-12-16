@@ -28,6 +28,7 @@ export type Review = {
   files: FileInfo[];
   title: string;
   repo: string;
+  commits?: number;
   range: string;
   base: string;
   head: string;

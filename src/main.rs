@@ -212,7 +212,11 @@ fn main() {
     }
     env::set_current_dir(git(&["rev-parse", "--show-toplevel"]).trim_end()).unwrap();
     let index = repository::Index::build(&base, &head);
-    let info=json!({"repo":env::current_dir().unwrap().file_name().unwrap().to_string_lossy(),"title":git(&["log","-1","--format=%s",&head]).trim(),"base":base,"head":head,"range":range,"files":index.files,"modules":index.modules}).to_string();
+    let commits = git(&["rev-list", "--count", &format!("{base}..{head}")])
+        .trim()
+        .parse::<usize>()
+        .unwrap_or(1);
+    let info=json!({"commits":commits,"repo":env::current_dir().unwrap().file_name().unwrap().to_string_lossy(),"title":git(&["log","-1","--format=%s",&head]).trim(),"base":base,"head":head,"range":range,"files":index.files,"modules":index.modules}).to_string();
     let addr = format!(
         "127.0.0.1:{}",
         env::var("TRACE_PORT").unwrap_or("4173".into())

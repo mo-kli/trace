@@ -63,3 +63,12 @@ test("review questions overlap and leave unassigned work visible", () => {
   data.head = "wrong";
   assert.throws(read);
 });
+import { compactGroups } from "../src/groups.ts";
+test("overview limits groups without dropping or reordering paths", () => {
+  const groups = Array.from({ length: 401 }, (_, i) => [i]);
+  for (const n of [1, 3, 200]) {
+    const compact = compactGroups(groups, n);
+    assert.ok(compact.length <= Math.min(8, n));
+    assert.deepEqual(compact.flat(), groups.flat());
+  }
+});

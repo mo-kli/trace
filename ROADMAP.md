@@ -24,3 +24,4 @@ Feature graph delivered. Verified a shared typed field and distinct controls in 
 Scope-aware Features matching verified against equal method and field names, Python aliases, and typed C++ receivers. Browser test confirmed two separate edges and correct diff navigation.
 MCP graph implemented. Verified export → MCP propose_groups → browser import, shared target navigation, synchronized question completion, independent file marks and switching back to inferred links. 46 frontend and 7 Rust tests passed.
 Architecture now requires import/include evidence for call edges and groups connections by directory pair. Chromium verified an imported drive() and excluded unrelated vendor compile() and group() matches.
+Groups defaults to at most eight batches and no more than the comparison commit count (minimum one). Detailed mode and stack export retain access to finer splits. Verified a single default batch on 401 files.

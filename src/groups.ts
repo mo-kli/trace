@@ -71,14 +71,28 @@ export function groupChanges(files: FileInfo[], links: Link[][]) {
     if (a !== b) deps.get(a)!.add(b);
   }
   const ordered: number[][] = [],
-    remaining = new Set(groups);
-  while (remaining.size) {
-    const next =
-      [...remaining].find(
-        (g) => ![...deps.get(g)!].some((x) => remaining.has(x)),
-      ) ?? remaining.values().next().value!;
-    ordered.push(next);
-    remaining.delete(next);
+    dependents = new Map<number[], number[][]>();
+  for (const [g, needs] of deps)
+    for (const d of needs) {
+      if (!dependents.has(d)) dependents.set(d, []);
+      dependents.get(d)!.push(g);
+    }
+  const queue = groups.filter((g) => !deps.get(g)!.size),
+    seen = new Set<number[]>();
+  let start = 0,
+    next = 0;
+  while (seen.size < groups.length) {
+    while (seen.has(groups[next])) next++;
+    const g = queue[start] ?? groups[next];
+    if (queue[start]) start++;
+    if (seen.has(g)) continue;
+    seen.add(g);
+    ordered.push(g);
+    for (const other of dependents.get(g) ?? []) {
+      const d = deps.get(other)!;
+      d.delete(g);
+      if (!d.size) queue.push(other);
+    }
   }
   return ordered;
 }
@@ -179,5 +193,29 @@ export function readProposal(raw: string, review: Review): ReviewQuestion[] {
         "Outside the proposal. Line references do not imply full file coverage.",
       items: remaining,
     });
+  return result;
+}
+
+// Combine adjacent dependency-ordered batches. Never split a pair just to hit a limit.
+export function compactGroups(groups: number[][], commits: number) {
+  const limit = Math.max(1, Math.min(8, commits));
+  if (groups.length <= limit) return groups;
+  const result: number[][] = [];
+  let remaining = groups.reduce((n, g) => n + g.length, 0),
+    current: number[] = [];
+  for (const group of groups) {
+    const slots = limit - result.length;
+    if (
+      slots > 1 &&
+      current.length &&
+      current.length + group.length / 2 >= remaining / slots
+    ) {
+      result.push(current);
+      remaining -= current.length;
+      current = [];
+    }
+    current.push(...group);
+  }
+  if (current.length) result.push(current);
   return result;
 }

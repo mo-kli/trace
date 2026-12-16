@@ -1,5 +1,7 @@
+import { Explorer } from "./Explorer";
 import { useMemo, useState, useRef } from "react";
 import {
+  compactGroups,
   groupChanges,
   plan,
   readProposal,
@@ -32,11 +34,58 @@ export function Groups({
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const [show, set] = useState(false);
-  const groups = useMemo(
+  const [fine, detail] = useState(false),
+    [filter, search] = useState(""),
+    [take, more] = useState(60);
+  const batches = useMemo(
     () => (show ? groupChanges(review.files, links) : []),
     [show, review, links],
   );
 
+  const groups = useMemo(
+    () => (fine ? batches : compactGroups(batches, review.commits ?? 8)),
+    [fine, batches, review],
+  );
+  const sections = useMemo(
+    () =>
+      groups
+        .map((ids, k) => {
+          const areas = new Map<string, number>();
+          let add = 0,
+            del = 0;
+          for (const i of ids) {
+            const f = review.files[i],
+              area = f.path.split("/").at(-2) ?? f.path;
+            areas.set(area, (areas.get(area) ?? 0) + 1);
+            add += Number(f.stats?.[0]) || 0;
+            del += Number(f.stats?.[1]) || 0;
+          }
+          const names = [...areas]
+            .sort((a, b) => b[1] - a[1])
+            .slice(0, 2)
+            .map(([name]) => name);
+          return {
+            key: String(k),
+            title: k + 1 + " · " + names.join(" + "),
+            subtitle:
+              ids.filter((i) => done.includes(i)).length +
+              " / " +
+              ids.length +
+              " reviewed",
+            weight: ids.length,
+            meta: (
+              <>
+                <em>+{add}</em> <i>−{del}</i>
+              </>
+            ),
+            ids: ids.filter((i) =>
+              review.files[i].path.toLowerCase().includes(filter.toLowerCase()),
+            ),
+          };
+        })
+        .filter((s) => s.ids.length),
+    [groups, review, done, filter],
+  );
   const [error, warn] = useState("");
   const [agent, useAgentView] = useState(false);
 
@@ -62,7 +111,11 @@ export function Groups({
       >
         Groups
       </button>
-      <dialog className="inspect" ref={ref} onClose={() => set(false)}>
+      <dialog
+        className={agent ? "inspect" : "inspect studio"}
+        ref={ref}
+        onClose={() => set(false)}
+      >
         <header>
           {agent && proposal && (
             <button
@@ -84,31 +137,49 @@ export function Groups({
           )}
           <button onClick={() => ref.current?.close()}>Close</button>
         </header>
-        <label>
-          Load MCP proposal{" "}
-          <input
-            type="file"
-            accept=".json"
-            onChange={async (e) => {
-              const file = e.target.files?.[0];
-              e.target.value = "";
-              if (!file) return;
-              try {
-                const data = readProposal(await file.text(), review);
-                load(data);
-                useAgentView(true);
-                warn("");
-              } catch (err) {
-                warn(String(err));
-              }
-            }}
-          />
-        </label>
-        {proposal && (
-          <button onClick={() => useAgentView(!agent)}>
-            {agent ? "Show Git groups" : "Show MCP proposal"}
-          </button>
-        )}
+        <div className="bar">
+          {!agent && (
+            <>
+              <button aria-pressed={!fine} onClick={() => detail(false)}>
+                Overview
+              </button>
+              <button aria-pressed={fine} onClick={() => detail(true)}>
+                Detailed · {batches.length}
+              </button>
+              <input
+                placeholder="Find changed file"
+                value={filter}
+                onChange={(e) => search(e.target.value)}
+              />
+            </>
+          )}
+          <label className="upload">
+            Load MCP proposal{" "}
+            <input
+              hidden
+              type="file"
+              accept=".json"
+              onChange={async (e) => {
+                const file = e.target.files?.[0];
+                e.target.value = "";
+                if (!file) return;
+                try {
+                  const data = readProposal(await file.text(), review);
+                  load(data);
+                  useAgentView(true);
+                  warn("");
+                } catch (err) {
+                  warn(String(err));
+                }
+              }}
+            />
+          </label>
+          {proposal && (
+            <button onClick={() => useAgentView(!agent)}>
+              {agent ? "Show Git groups" : "Show MCP proposal"}
+            </button>
+          )}
+        </div>
         {error && <p role="alert">{error}</p>}
         {agent && proposal ? (
           <>
@@ -147,35 +218,48 @@ export function Groups({
           </>
         ) : (
           <>
-            <p>
-              Heuristic starting point including hidden tests. Export stack to
-              hand off to MCP or preview Git branches. Submodules export as
-              single pins. Check dependencies before creating branches.
-            </p>
-            <code>python3 trace_stack.py trace-stack.json</code>
-            {groups.map((ids, k) => (
-              <details key={k} open={k === 0} className="saved">
-                <summary>
-                  {k + 1} · {review.files[ids[0]].path} ·{" "}
-                  {ids.filter((i) => done.includes(i)).length}/{ids.length}{" "}
-                  reviewed
-                </summary>
-                {ids.map((i) => (
-                  <button
-                    key={i}
-                    onClick={() => {
-                      ref.current?.close();
-                      open(i);
-                    }}
-                  >
-                    {review.files[i].path} ·{" "}
-                    {review.files[i].signals?.join(", ") ||
-                      review.files[i].status}{" "}
-                    · +{review.files[i].stats?.join(" −")}
-                  </button>
-                ))}
-              </details>
-            ))}
+            <Explorer
+              sections={sections}
+              detail={(key) => {
+                const ids = sections.find((s) => s.key === key)!.ids;
+                return (
+                  <>
+                    {ids.slice(0, take).map((i) => {
+                      const f = review.files[i];
+                      return (
+                        <button
+                          key={i}
+                          className="groupFile"
+                          title={f.path}
+                          onClick={() => {
+                            ref.current?.close();
+                            open(i);
+                          }}
+                        >
+                          <b>
+                            {done.includes(i) ? "✓ " : ""}
+                            {f.path.split("/").pop()} <em>+{f.stats?.[0]}</em>{" "}
+                            <i>−{f.stats?.[1]}</i>
+                          </b>
+                          <small>
+                            {f.path} · {f.signals?.join(", ") || f.status}
+                          </small>
+                        </button>
+                      );
+                    })}
+                    {ids.length > take && (
+                      <button onClick={() => more(take + 60)}>
+                        Show more · {ids.length - take}
+                      </button>
+                    )}
+                  </>
+                );
+              }}
+            />
+            <small>
+              {review.commits} commits · Export includes all files and hidden
+              tests in the current grouping. Search only changes the display.
+            </small>
           </>
         )}
       </dialog>
