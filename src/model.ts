@@ -12,6 +12,7 @@ export type FileInfo = {
   stats: [string, string] | null;
   symbols: Sym[];
   before: Sym[];
+  revision?: [string|null,string|null];
   prior?: Pick<FileInfo, "calls" | "topics" | "imports">;
   imports?: string[];
   accesses?: [string, number][];

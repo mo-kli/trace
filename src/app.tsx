@@ -1,3 +1,4 @@
+import { Checkpoint } from "./Checkpoint";
 import { atBase, consumers } from "./architecture";
 import { Groups } from "./Groups";
 import { Architecture } from "./Architecture";
@@ -1394,6 +1395,9 @@ function App({ review }: { review: Review }) {
     const d = done.includes(sel)
       ? done.filter((i) => i !== sel)
       : [...done, sel];
+    saveMarks(d);
+  }
+  function saveMarks(d: number[]) {
     mark(d);
     localStorage.setItem(key, JSON.stringify(d.map((i) => files[i].path)));
   }
@@ -1699,6 +1703,15 @@ function App({ review }: { review: Review }) {
           {range}
         </span>
         <div className="grow" />
+        <Checkpoint
+          review={review}
+          done={done}
+          carry={saveMarks}
+          open={(i) => {
+            if (tests.has(i)) setHideTests(false);
+            focusFile(i);
+          }}
+        />
         <Groups
           review={review}
           links={allLinks}

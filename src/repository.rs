@@ -4,6 +4,7 @@ use std::path::{Component, PathBuf};
 
 #[derive(Default, Clone)]
 struct Tree {
+    modes: BTreeMap<String, String>,
     blobs: BTreeMap<String, String>,
     links: BTreeMap<String, String>,
 }
@@ -47,6 +48,8 @@ fn tree(dir: &Path, id: &str) -> Result<Tree, String> {
         let Some((meta, path)) = s.split_once('\t') else {
             continue;
         };
+        t.modes
+            .insert(path.into(), meta.split_whitespace().next().unwrap().into());
         let entries = if meta.starts_with("160000 ") {
             &mut t.links
         } else {
@@ -272,6 +275,9 @@ impl Index {
             data.as_object_mut().unwrap().remove("digest");
             data["before"] = before;
             data["path"] = json!(format!("{prefix}{path}"));
+            if stats.contains_key(path) {
+                data["revision"] = json!([new.get(path), right.modes.get(path)]);
+            }
             data["stats"] = json!(stats.get(path));
             data["status"] = json!(if !new.contains_key(path) {
                 "Deleted"
