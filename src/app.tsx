@@ -1,3 +1,4 @@
+import { useCamera, CameraContext, type Camera } from "./camera";
 import { useGraphHover } from "./useGraphHover";
 import { ZoomBar, SummaryCard, TypeMark } from "./GraphUI";
 import { weight, summarize, family, testPath } from "./visual";
@@ -50,6 +51,7 @@ import {
   Keyboard,
   X,
   ArrowLeft,
+  ArrowRight,
   CheckCircle2,
   Expand,
   Shrink,
@@ -601,9 +603,11 @@ function Graph({
   returnCluster?: () => void;
 }) {
   const flow = useReactFlow();
-  const [zoom, setZoom] = useState(1);
+
   const handler = useRef(open);
   handler.current = open;
+  const camera = useCamera();
+  const [zoom, setZoom] = useState(camera.initial?.zoom ?? 1);
   const pointer = useGraphHover(setHover);
   const lastClick = useRef({ id: "", time: 0 });
   const compact = zoom < 0.49 ? 2 : zoom < 0.85 ? 1 : 0;
@@ -791,9 +795,11 @@ function Graph({
       );
     }
   }
+  const original = useRef(ids);
   useEffect(() => {
     stop.current.reset();
     markStop(false);
+    if (camera.initial && original.current === ids) return;
     const t = setTimeout(() => fit(0), 70);
     return () => clearTimeout(t);
   }, [ids, aspect]);
@@ -889,6 +895,7 @@ function Graph({
           nodesDraggable={false}
           zoomOnDoubleClick={false}
           onMove={(_, v) => {
+            camera.save(v);
             setZoom(v.zoom);
             if (
               v.zoom > zoom + 0.001 &&
@@ -903,7 +910,8 @@ function Graph({
             lastClick.current = { id: n.id, time: performance.now() };
             open(+n.id);
           }}
-          fitView
+          defaultViewport={camera.initial}
+          fitView={!camera.initial}
           fitViewOptions={{ maxZoom: 1.1 }}
         >
           <Background gap={20} size={1} color="#354051" />
@@ -1233,7 +1241,7 @@ function App({ review }: { review: Review }) {
     [side, toggle] = useState(window.innerWidth > 1000),
     [search, query] = useState<string | null>(null),
     [help, show] = useState(false),
-    [history, push] = useState<number[]>([]);
+    [epoch, bump] = useState(0);
   const [cluster, setCluster] = useState<Cluster | null>(null),
     [mapping, mapCluster] = useState(false);
   const [overview, setOverview] = useState(changes.length > 1);
@@ -1263,13 +1271,13 @@ function App({ review }: { review: Review }) {
     [files, sel, hideTests, tests],
   );
   function toggleTests() {
+    remember();
     const hiding = !hideTests;
     setHideTests(hiding);
     setHover(null);
     const next = hiding ? filtered : { changes: allChanges, links: allLinks };
     let target = sel;
     if (hiding) {
-      push((h) => h.filter((i) => !tests.has(i)));
       if (tests.has(sel)) {
         target =
           cluster?.members.find((i) => !tests.has(i)) ??
@@ -1297,7 +1305,7 @@ function App({ review }: { review: Review }) {
   function open(i: number, l = 0, recenter = false) {
     if (window.innerWidth <= 1000) toggle(false);
     trace(false);
-    if (sel !== i) push((h) => [...h, sel]);
+    if (sel !== i || l !== line || overview || current || tracing) remember();
     pick(i);
     jump(l);
     mode(!files[i].stats || l > 0);
@@ -1336,11 +1344,65 @@ function App({ review }: { review: Review }) {
     mark(d);
     localStorage.setItem(key, JSON.stringify(d.map((i) => files[i].path)));
   }
-  function back() {
-    if (history.length) {
-      open(history.at(-1)!, 0, true);
-      push(history.slice(0, -1));
-    }
+  const cameras = useRef(new Map<string, Camera>());
+  const route =
+    Number(hideTests) +
+    ":" +
+    (overview
+      ? "all"
+      : current
+        ? "cluster" + current.number
+        : "focus" + [focus, depth, context]);
+  if (!cameras.current.has(route)) cameras.current.set(route, {});
+  const camera = cameras.current.get(route)!;
+  function snapshot() {
+    return {
+      sel,
+      focus,
+      line,
+      source,
+      cluster,
+      mapping,
+      overview,
+      context,
+      depth,
+      tracing,
+      hideTests,
+      wide,
+      route,
+      view: camera.view,
+    };
+  }
+  type Visit = ReturnType<typeof snapshot>;
+  const [history, push] = useState<Visit[]>([]),
+    [future, forward] = useState<Visit[]>([]);
+  function remember() {
+    const visit = snapshot();
+    push((h) => [...h.slice(-99), visit]);
+    forward([]);
+  }
+  function back(next = false) {
+    const stack = next ? future : history,
+      v = stack.at(-1);
+    if (!v) return;
+    const here = snapshot();
+    (next ? forward : push)(stack.slice(0, -1));
+    (next ? push : forward)((h) => [...h, here]);
+    cameras.current.set(v.route, { view: v.view });
+    bump((n) => n + 1);
+    pick(v.sel);
+    center(v.focus);
+    jump(v.line);
+    mode(v.source);
+    setCluster(v.cluster);
+    mapCluster(v.mapping);
+    setOverview(v.overview);
+    showContext(v.context);
+    changeDepth(v.depth);
+    trace(v.tracing);
+    setHideTests(v.hideTests);
+    expand(v.wide);
+    setHover(null);
   }
   useEffect(() => {
     function handle(e: KeyboardEvent) {
@@ -1356,6 +1418,11 @@ function App({ review }: { review: Review }) {
         return;
       }
       if (search !== null || help || e.ctrlKey || e.metaKey) return;
+      if (e.altKey && ["ArrowLeft", "ArrowRight"].includes(e.key)) {
+        e.preventDefault();
+        back(e.key === "ArrowRight");
+        return;
+      }
       if (e.key === "r") reviewed();
       if (e.key === "?") show(true);
       if (e.key === "o" && changes.length) {
@@ -1672,113 +1739,132 @@ function App({ review }: { review: Review }) {
             </aside>
           )}
           {!wide && (
-            <ReactFlowProvider
-              key={
-                tracing
-                  ? "flow"
-                  : overview
-                    ? "all"
-                    : current
-                      ? "cluster"
-                      : "local"
-              }
-            >
-              {tracing ? (
-                <FunctionFlow
-                  id={sel}
-                  file={f}
-                  line={line}
-                  go={(l) => {
-                    repeatJump((n) => n + 1);
-                    jump(l);
-                    mode(l > 0);
-                  }}
-                  leave={() => trace(false)}
-                />
-              ) : overview ? (
-                <Overview
-                  files={files}
-                  links={links}
-                  changes={changes}
-                  explore={(members, number, initial) => {
-                    open(initial);
-                    setCluster({ members, number });
-                    mapCluster(true);
-                    setOverview(false);
-                    setAll(false);
-                    rank(false);
-                    fold(new Map());
-                  }}
-                  done={done}
-                  choose={focusFile}
-                  local={focusFile}
-                  select={sel}
-                  hover={hover}
-                  setHover={setHover}
-                />
-              ) : current ? (
-                <ClusterMap
-                  cluster={current}
-                  files={files}
-                  links={links}
-                  select={sel}
-                  hover={hover}
-                  setHover={setHover}
-                  choose={open}
-                  card={(i, z, show) => (
-                    <FileCard i={i} f={files[i]} zoom={z} open={show} />
-                  )}
-                  focus={focusFile}
-                  overview={() => setOverview(true)}
-                />
-              ) : (
-                <Graph
-                  returnCluster={
-                    cluster
-                      ? () => {
-                          mapCluster(true);
+            <CameraContext.Provider value={camera}>
+              <ReactFlowProvider
+                key={
+                  epoch +
+                  ":" +
+                  route +
+                  (tracing
+                    ? "flow"
+                    : overview
+                      ? "all"
+                      : current
+                        ? "cluster"
+                        : "local")
+                }
+              >
+                {tracing ? (
+                  <FunctionFlow
+                    id={sel}
+                    file={f}
+                    line={line}
+                    go={(l) => {
+                      repeatJump((n) => n + 1);
+                      jump(l);
+                      mode(l > 0);
+                    }}
+                    leave={() => trace(false)}
+                  />
+                ) : overview ? (
+                  <Overview
+                    files={files}
+                    links={links}
+                    changes={changes}
+                    explore={(members, number, initial) => {
+                      open(initial);
+                      setCluster({ members, number });
+                      mapCluster(true);
+                      setOverview(false);
+                      setAll(false);
+                      rank(false);
+                      fold(new Map());
+                    }}
+                    done={done}
+                    choose={focusFile}
+                    local={focusFile}
+                    select={sel}
+                    hover={hover}
+                    setHover={setHover}
+                  />
+                ) : current ? (
+                  <ClusterMap
+                    cluster={current}
+                    files={files}
+                    links={links}
+                    select={sel}
+                    hover={hover}
+                    setHover={setHover}
+                    choose={open}
+                    card={(i, z, show) => (
+                      <FileCard i={i} f={files[i]} zoom={z} open={show} />
+                    )}
+                    focus={focusFile}
+                    overview={() => {
+                      remember();
+                      setOverview(true);
+                    }}
+                  />
+                ) : (
+                  <Graph
+                    returnCluster={
+                      cluster
+                        ? () => {
+                            remember();
+                            mapCluster(true);
 
-                          setAll(false);
-                        }
-                      : undefined
-                  }
-                  overview={() => setOverview(true)}
-                  canOverview={!!changes.length}
-                  {...{
-                    files,
-                    links,
-                    ids,
-                    select: sel,
-                    open,
-                    depth,
-                    setDepth: (n: number) => {
-                      center(sel);
-                      changeDepth(n);
-                    },
-                    context,
-                    toggleContext: () => {
-                      center(sel);
-                      showContext(!context);
-                    },
-                    hover,
-                    setHover,
-                    focusOn: () => {
-                      center(sel);
-                      showContext(true);
-                    },
-                  }}
-                />
-              )}
-            </ReactFlowProvider>
+                            setAll(false);
+                          }
+                        : undefined
+                    }
+                    overview={() => {
+                      remember();
+                      setOverview(true);
+                    }}
+                    canOverview={!!changes.length}
+                    {...{
+                      files,
+                      links,
+                      ids,
+                      select: sel,
+                      open,
+                      depth,
+                      setDepth: (n: number) => {
+                        center(sel);
+                        changeDepth(n);
+                      },
+                      context,
+                      toggleContext: () => {
+                        center(sel);
+                        showContext(!context);
+                      },
+                      hover,
+                      setHover,
+                      focusOn: () => {
+                        center(sel);
+                        showContext(true);
+                      },
+                    }}
+                  />
+                )}
+              </ReactFlowProvider>
+            </CameraContext.Provider>
           )}
           <article className={wide ? "wide" : ""}>
             <header className="fileHeader">
               <button
                 title="Previous file"
                 disabled={!history.length}
-                onClick={back}
+                onClick={() => back()}
               >
                 <ArrowLeft />
+              </button>
+              <button
+                title="Forward"
+                disabled={!future.length}
+                onClick={() => back(true)}
+              >
+                <ArrowRight />
               </button>
               <b className="grow" title={f.path}>
                 {f.path}
@@ -1810,6 +1896,7 @@ function App({ review }: { review: Review }) {
                 <button
                   className={tracing ? "chosen" : ""}
                   onClick={() => {
+                    if (!tracing) remember();
                     trace(!tracing);
                     expand(false);
                   }}

@@ -1,3 +1,4 @@
+import { useCamera } from "./camera";
 import { createContext, useContext, useMemo, useEffect, useRef } from "react";
 import { useGraphHover } from "./useGraphHover";
 import { useStore, ReactFlow, useReactFlow, Background } from "@xyflow/react";
@@ -235,6 +236,7 @@ function OverviewZoom() {
 export function Overview(props: Props) {
   const { changes, links, select, local } = props;
   const flow = useReactFlow();
+  const camera = useCamera();
   const pointer = useGraphHover(props.setHover);
   const { groups, isolated } = useMemo(
     () => clusters(changes, links),
@@ -288,7 +290,9 @@ export function Overview(props: Props) {
           <ReactFlow
             nodes={nodes}
             edges={[]}
-            fitView
+            defaultViewport={camera.initial}
+            fitView={!camera.initial}
+            onMove={(_, v) => camera.save(v)}
             fitViewOptions={{ padding: 0.1, maxZoom: 1.15 }}
             minZoom={0.02}
             maxZoom={2.5}

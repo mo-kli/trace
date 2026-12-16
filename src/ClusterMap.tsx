@@ -1,3 +1,4 @@
+import { useCamera } from "./camera";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { sceneZoom, windowBounds, sameBounds, intersects } from "./viewport";
 import { useGraphHover } from "./useGraphHover";
@@ -133,6 +134,7 @@ function Scene({
       cancelAnimationFrame(frame);
     };
   }, [layout, queue, store, fitted]);
+  const camera = useCamera();
   const pointer = useGraphHover(setHover);
 
   const [detail, setDetail] = useState(0);
@@ -295,13 +297,17 @@ function Scene({
           nodes={[]}
           edges={[]}
           onInit={async () => {
-            await fit(0);
+            if (camera.initial) await flow.setViewport(camera.initial);
+            else await fit(0);
             setFitted(true);
           }}
           minZoom={0.001}
           maxZoom={2.2}
           onMoveStart={pointer.onMoveStart}
-          onMove={(_, v) => moving(v.zoom)}
+          onMove={(_, v) => {
+            camera.save(v);
+            moving(v.zoom);
+          }}
           onMoveEnd={(_, v) => {
             settle(v.zoom);
             pointer.onMoveEnd();

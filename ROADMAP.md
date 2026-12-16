@@ -1,0 +1,14 @@
+# Trace review roadmap
+
+Continue in order from the first unchecked item. Keep the Git-only workflow usable without an agent. Record verification and limitations here.
+
+- [x] 1. Restore camera, selection and navigation history across Overview, Cluster, Focus and Flow.
+- [ ] 2. Resizable panes and faster diff navigation.
+- [ ] 3. Persistent bookmarks, progress and next unreviewed.
+- [ ] 4. Named clusters and better overview proportions.
+- [ ] 5. Compare inferred dependencies at base and head.
+- [ ] 6. Logical review groups with an exportable stack plan. Create cumulative local Git branches and optionally draft stacked PRs via gh. Preserve the source checkout and verify final tree equality.
+- [ ] 7. Highlight unchanged consumers of changed interfaces.
+- [ ] 8. Identify changes since the previous reviewed revision.
+- [ ] 9. Provide procedural evidence and PR drafts for every stack layer. Support optional coding-agent enrichment through MCP, with explicit publication.
+Verified in Chromium on 400 files. Flow → Graph and Back restored 100% cluster zoom. Forward returned to Focus. History is in-session and does not restore the internal Flow step.
