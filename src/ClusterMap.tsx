@@ -3,14 +3,17 @@ import { sceneZoom, windowBounds, sameBounds, intersects } from "./viewport";
 import { useGraphHover } from "./useGraphHover";
 import {
   useStore,
+  useStoreApi,
   ReactFlow,
   useReactFlow,
   ViewportPortal,
 } from "@xyflow/react";
 import { Maximize, Plus, Minus, Network } from "lucide-react";
-import { clusterLayout, connections, type Branch, projection } from "./graph";
+import type { Branch } from "./graph";
+import { threshold, type Layout, type Partition } from "./clusterScene";
+import { useClusterScene } from "./useClusterScene";
 import { SummaryCard, ZoomBar, TypeMark } from "./GraphUI";
-import { summarize, weight } from "./visual";
+import { weight } from "./visual";
 import { FileInfo, index, basename } from "./model";
 
 export type Cluster = { members: number[]; number: number };
@@ -37,10 +40,44 @@ function ClusterZoom() {
   return <ZoomBar zoom={zoom} cluster />;
 }
 
-export function ClusterMap({
+export function ClusterMap(props: Props) {
+  const {
+    cluster: { members },
+    files,
+    links,
+  } = props;
+  const input = useMemo(
+    () => ({ members, files, links }),
+    [members, files, links],
+  );
+  const { ready, queue } = useClusterScene(input);
+  if (!ready)
+    return (
+      <section>
+        <header className="graphBar">
+          <button className="mode" onClick={props.overview}>
+            Overview
+          </button>
+          <span role="status">Mapping {members.length} files…</span>
+        </header>
+      </section>
+    );
+  return (
+    <Scene
+      {...props}
+      layout={ready.layout}
+      partition={ready.partition}
+      queue={queue}
+    />
+  );
+}
+
+function Scene({
+  layout,
+  partition,
+  queue,
   cluster,
   files,
-  links,
   select,
   hover,
   setHover,
@@ -48,17 +85,60 @@ export function ClusterMap({
   card,
   focus,
   overview,
-}: Props) {
+}: Props & {
+  layout: Layout;
+  partition: Partition;
+  queue: ReturnType<typeof useClusterScene>["queue"];
+}) {
   const flow = useReactFlow();
-  // React Flow applies every camera transform directly. At file scale the
-  // scene itself needs updates only for a new detail level or view window.
-  const zoom = useStore((s) => sceneZoom(s.transform[2]));
-  const view = useStore(windowBounds, sameBounds);
+  const store = useStoreApi();
+  const [fitted, setFitted] = useState(false);
+  const [{ zoom, view }, setFrame] = useState(() => {
+    const state = store.getState();
+    return { zoom: sceneZoom(state.transform[2]), view: windowBounds(state) };
+  });
+  useEffect(() => {
+    if (!fitted) return;
+    let frame = 0,
+      level = -1;
+    function draw() {
+      frame = 0;
+      const state = store.getState();
+      const zoom = sceneZoom(state.transform[2]),
+        view = windowBounds(state);
+      setFrame((old) =>
+        old.zoom === zoom && sameBounds(old.view, view) ? old : { zoom, view },
+      );
+    }
+    function sample() {
+      const z = store.getState().transform[2];
+      const next = layout.levels.find((value) => z >= value)!;
+      if (next !== level) {
+        level = next;
+        queue.current?.request(level);
+      }
+      if (!frame) frame = requestAnimationFrame(draw);
+    }
+    sample();
+    const unsubscribe = store.subscribe((state, prev) => {
+      if (
+        state.transform !== prev.transform ||
+        state.width !== prev.width ||
+        state.height !== prev.height
+      )
+        sample();
+    });
+    return () => {
+      unsubscribe();
+      cancelAnimationFrame(frame);
+    };
+  }, [layout, queue, store, fitted]);
   const pointer = useGraphHover(setHover);
 
   const [detail, setDetail] = useState(0);
   const timer = useRef<number>(undefined);
   const lastZoom = useRef(0);
+  const lastMove = useRef(0);
   useEffect(() => () => window.clearTimeout(timer.current), []);
   // Avoid mounting symbols and starting preview requests for levels that
   // a fast wheel gesture crosses in just a few frames. Pans stay live.
@@ -68,22 +148,24 @@ export function ClusterMap({
   }
   function moving(z: number) {
     if (lastZoom.current === z) return;
+    // Refine promptly on slow input. If frames are late or zoom changes
+    // rapidly, let the next camera sample supersede this detail request.
+    const now = performance.now();
+    const elapsed = now - lastMove.current;
+    const fast = Math.abs(Math.log(z / lastZoom.current)) > 0.055;
+    lastMove.current = now;
     lastZoom.current = z;
     window.clearTimeout(timer.current);
     if (z < 0.5) setDetail(0);
-    else timer.current = window.setTimeout(() => settle(z), 65);
+    else
+      timer.current = window.setTimeout(
+        () => settle(z),
+        fast || elapsed > 24 ? 65 : 24,
+      );
   }
   const [pinned, pin] = useState(false);
   const prev = useRef(select);
   const { members } = cluster;
-  const layout = useMemo(
-    () => clusterLayout(members, links, files),
-    [members, links, files],
-  );
-  const routes = useMemo(
-    () => connections(new Set(members), links),
-    [members, links],
-  );
   const fit = (duration = 300) =>
     flow.fitBounds(
       { x: 0, y: 0, width: layout.width, height: layout.height },
@@ -100,45 +182,20 @@ export function ClusterMap({
     }
     prev.current = select;
   }, [select]);
-  const threshold = (b: Branch) =>
-    Math.min(0.5, 390 / Math.min(b.width, b.height * 2));
-  const levels = useMemo(() => {
-    const cuts = new Set<number>([0]);
-    function collect(b: Branch) {
-      if (!b.children.length) return;
-      cuts.add(threshold(b));
-      b.children.forEach(collect);
-    }
-    layout.blocks.forEach(collect);
-    return [...cuts].sort((a, b) => b - a);
-  }, [layout]);
-  const partitionZoom = levels.find((z) => zoom >= z)!;
+  const { stats, aggregate, branches } = layout;
   const { nodes, owners, edges } = useMemo(() => {
-    const nodes: Branch[] = [];
-    function visit(b: Branch, root = false) {
-      if (!b.children.length) {
-        nodes.push(b);
-        return;
-      }
-      const split =
-        (root && layout.blocks.length === 1) || partitionZoom >= threshold(b);
-      if (split) b.children.forEach((c) => visit(c));
-      else nodes.push(b);
-    }
-    layout.blocks.forEach((b) => visit(b, true));
-    return { nodes, ...projection(nodes, routes) };
-  }, [layout, routes, partitionZoom]);
-  const stats = useMemo(() => {
-    const cache = new Map<Branch, ReturnType<typeof summarize>>();
-    function visit(b: Branch) {
-      cache.set(b, summarize(files, b.files));
-      b.children.forEach(visit);
-    }
-    layout.blocks.forEach(visit);
-    return cache;
-  }, [layout, files]);
+    const nodes = partition.nodes.map((id) => branches[id]);
+    const owners = new Map<number, Branch>();
+    for (const node of nodes) for (const id of node.files) owners.set(id, node);
+    const edges = partition.edges.map((e) => ({
+      ...e,
+      a: branches[e.a],
+      b: branches[e.b],
+    }));
+    return { nodes, owners, edges };
+  }, [branches, partition]);
   const [keyOpen, showKey] = useState(false);
-  const aggregate = useMemo(() => summarize(files, members), [files, members]);
+
   const active = owners.get(hover ?? (pinned ? select : -1));
   const keyStats = active ? stats.get(active)! : aggregate;
   const hovered = hover !== null && active ? stats.get(active) : undefined;
@@ -237,7 +294,10 @@ export function ClusterMap({
         <ReactFlow
           nodes={[]}
           edges={[]}
-          onInit={() => fit(0)}
+          onInit={async () => {
+            await fit(0);
+            setFitted(true);
+          }}
           minZoom={0.001}
           maxZoom={2.2}
           onMoveStart={pointer.onMoveStart}
