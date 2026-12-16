@@ -23,3 +23,4 @@ MCP overlap hints implemented in stack_summary, review_overlaps and propose_grou
 Feature graph delivered. Verified a shared typed field and distinct controls in Chromium, exact diff navigation, and paging/search on 401 files. Follow-up opportunities include scoped name resolution and overlaying MCP questions.
 Scope-aware Features matching verified against equal method and field names, Python aliases, and typed C++ receivers. Browser test confirmed two separate edges and correct diff navigation.
 MCP graph implemented. Verified export → MCP propose_groups → browser import, shared target navigation, synchronized question completion, independent file marks and switching back to inferred links. 46 frontend and 7 Rust tests passed.
+Architecture now requires import/include evidence for call edges and groups connections by directory pair. Chromium verified an imported drive() and excluded unrelated vendor compile() and group() matches.

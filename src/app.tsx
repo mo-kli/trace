@@ -1771,6 +1771,7 @@ function App({ review }: { review: Review }) {
           }}
         />
         <Architecture
+          before={priorLinks}
           files={files}
           links={allLinks}
           select={sel}

@@ -1,15 +1,23 @@
 import { useState, useMemo, useRef } from "react";
-import { index, type FileInfo } from "./model";
-import { atBase, compareEdges, type Link } from "./architecture";
+import { basename, type FileInfo } from "./model";
+import { compareEdges, type Link } from "./architecture";
+import { Explorer } from "./Explorer";
+function area(path: string) {
+  const parts = path.split("/");
+  if (parts.length < 2) return "Root";
+  return parts.slice(0, Math.min(parts.length - 1, 2)).join("/");
+}
 export function Architecture({
   files,
   links,
+  before,
   select,
   open,
   hidden,
 }: {
   files: FileInfo[];
   links: Link[][];
+  before: Link[][];
   select: number;
   open: (i: number) => void;
   hidden: Set<number>;
@@ -17,22 +25,65 @@ export function Architecture({
   const ref = useRef<HTMLDialogElement>(null);
   const [show, set] = useState(false),
     [filter, search] = useState(""),
-    [mode, switchTo] = useState("Changes");
-  const rows = useMemo(() => {
-    if (!show) return [];
-    const before = index(atBase(files));
-    const list =
-      mode === "Changes"
-        ? compareEdges(before, links)
-        : (mode === "Before" ? before : links).flatMap((edges, i) =>
-            edges.filter((e) => e.from === i).map((e) => ({ ...e, delta: "" })),
-          );
-    return list.filter((e) => !hidden.has(e.from) && !hidden.has(e.to));
-  }, [show, files, links, hidden, mode]);
-  const visible = rows.filter((e) =>
-    [files[e.from].path, files[e.to].path, e.label].some((s) =>
-      s.toLowerCase().includes(filter.toLowerCase()),
-    ),
+    [mode, switchTo] = useState("Changes"),
+    [scope, limit] = useState("Touched"),
+    [take, more] = useState(50);
+  const rows = useMemo(
+    () =>
+      !show
+        ? []
+        : mode === "Changes"
+          ? compareEdges(before, links)
+          : (mode === "Before" ? before : links).flatMap((edges, i) =>
+              edges
+                .filter((e) => e.from === i)
+                .map((e) => ({ ...e, delta: "" })),
+            ),
+    [show, links, before, mode],
+  );
+  const groups = useMemo(() => {
+    const map = new Map<string, typeof rows>();
+    const q = filter.toLowerCase().trim();
+    for (const e of rows) {
+      if (hidden.has(e.from) || hidden.has(e.to)) continue;
+      if (scope === "Selected" && e.from !== select && e.to !== select)
+        continue;
+      if (scope === "Touched" && !files[e.from].stats && !files[e.to].stats)
+        continue;
+      const a = files[e.from].path,
+        b = files[e.to].path;
+      if (q && !(a + " " + b + " " + e.label).toLowerCase().includes(q))
+        continue;
+      const left = area(a),
+        right = area(b),
+        key = left === right ? left + " · internal" : left + " → " + right;
+      if (!map.has(key)) map.set(key, []);
+      map.get(key)!.push(e);
+    }
+    return map;
+  }, [rows, files, hidden, scope, filter, select]);
+  const sections = useMemo(
+    () =>
+      Array.from(groups, ([key, list]) => {
+        const added = list.filter((e) => e.delta === "+").length;
+        return {
+          key,
+          title: key,
+          weight: list.length,
+          subtitle:
+            list.length +
+            " links · " +
+            new Set(list.flatMap((e) => [e.from, e.to])).size +
+            " files",
+          meta:
+            mode === "Changes" ? (
+              <>
+                <em>+{added}</em> <i>−{list.length - added}</i>
+              </>
+            ) : null,
+        };
+      }).sort((a, b) => b.weight - a.weight),
+    [groups, mode],
   );
   function endpoint(i: number) {
     return (
@@ -43,7 +94,10 @@ export function Architecture({
           open(i);
         }}
       >
-        {files[i].path}
+        <b>{basename(files[i])}</b>
+        <small dir="rtl">
+          {files[i].path.split("/").slice(0, -1).join("/")}
+        </small>
       </button>
     );
   }
@@ -57,51 +111,75 @@ export function Architecture({
       >
         Architecture
       </button>
-      <dialog className="inspect" ref={ref} onClose={() => set(false)}>
+      <dialog className="inspect studio" ref={ref} onClose={() => set(false)}>
         <header>
-          Inferred connections <div className="grow" />
+          Architecture <small>{sections.length} module {sections.length===1?"pair":"pairs"}</small>
+          <div className="grow" />
           <button onClick={() => ref.current?.close()}>Close</button>
         </header>
-        <p>
-          Python, C++, ROS and file associations. Static inference can miss
-          runtime connections.
-        </p>
-        {["Before", "Changes", "After"].map((m) => (
-          <button
-            key={m}
-            className={mode === m ? "chosen" : ""}
-            onClick={() => switchTo(m)}
+        <div className="bar">
+          {["Before", "Changes", "After"].map((m) => (
+            <button
+              key={m}
+              aria-pressed={mode === m}
+              onClick={() => switchTo(m)}
+            >
+              {m}
+            </button>
+          ))}
+          <select
+            aria-label="Connection scope"
+            value={scope}
+            onChange={(e) => limit(e.target.value)}
           >
-            {m}
-          </button>
-        ))}
-        <input
-          placeholder="File, topic or call"
-          value={filter}
-          onChange={(e) => search(e.target.value)}
+            <option value="Touched">Changed files</option>
+            <option value="Selected">Selected file</option>
+            <option value="All">Entire repository</option>
+          </select>
+          <input
+            placeholder="File, topic or call"
+            value={filter}
+            onChange={(e) => search(e.target.value)}
+          />
+        </div>
+        <Explorer
+          sections={sections}
+          detail={(key) => {
+            const list = groups.get(key)!;
+            return (
+              <>
+                {list.slice(0, take).map(({ from, to, label, delta }, i) => (
+                  <div className="edgeRow" key={i}>
+                    {endpoint(from)}
+                    <code
+                      title={label}
+                      style={{
+                        color:
+                          delta === "+"
+                            ? "var(--mint)"
+                            : delta
+                              ? "#fb8d96"
+                              : undefined,
+                      }}
+                    >
+                      {delta} {label} →
+                    </code>
+                    {endpoint(to)}
+                  </div>
+                ))}
+                {list.length > take && (
+                  <button onClick={() => more(take + 50)}>
+                    Show more · {list.length - take}
+                  </button>
+                )}
+              </>
+            );
+          }}
         />
-        <button onClick={() => search(filter ? "" : files[select].path)}>
-          {filter ? "Clear" : "Selected file"}
-        </button>
-        <p>
-          {visible.length} connections{" "}
-          {visible.length > 300 && "· first 300 shown, refine your search"}
-        </p>
-        {visible.slice(0, 300).map(({ from, to, label, delta }, i) => (
-          <div
-            className="relation"
-            key={i}
-            style={{
-              color:
-                delta === "+" ? "var(--mint)" : delta ? "#fb8d96" : undefined,
-            }}
-          >
-            <strong>{delta}</strong>
-            {endpoint(from)}
-            <code>→ {label} →</code>
-            {endpoint(to)}
-          </div>
-        ))}
+        <small>
+          Inferred from imports, includes, related files and ROS endpoints.
+          Select either file to inspect it.
+        </small>
       </dialog>
     </>
   );

@@ -12,7 +12,7 @@ export type FileInfo = {
   stats: [string, string] | null;
   symbols: Sym[];
   before: Sym[];
-  revision?: [string|null,string|null];
+  revision?: [string | null, string | null];
   prior?: Pick<FileInfo, "calls" | "topics" | "imports">;
   imports?: string[];
   accesses?: [string, number][];
@@ -57,6 +57,12 @@ export function index(files: FileInfo[]) {
       seen.add(key);
     }
   }
+  const associations = related(files);
+  const imports = new Set(
+    associations
+      .filter((e) => /^(imports|test import|includes|header)$/.test(e.label))
+      .map((e) => e.from + ":" + e.to),
+  );
   const symbols = new Map<string, number>(),
     publishers = new Map<string, number[]>();
   files.forEach((f, i) => {
@@ -76,7 +82,7 @@ export function index(files: FileInfo[]) {
     if (f.status === "Deleted") return;
     for (const [c] of f.calls) {
       const j = symbols.get(c);
-      if (j != null && j >= 0) link(i, j, c + "()");
+      if (j != null && j >= 0 && imports.has(i + ":" + j)) link(i, j, c + "()");
     }
     for (const [role, type, topic] of f.topics) {
       const j = symbols.get(type);
@@ -87,7 +93,7 @@ export function index(files: FileInfo[]) {
         for (const p of publishers.get(topic) || []) link(p, i, topic);
     }
   });
-  for (const { from, to, label } of related(files)) link(from, to, label);
+  for (const { from, to, label } of associations) link(from, to, label);
   const adjacency = files.map(() => [] as typeof links);
   for (const edge of links) {
     adjacency[edge.from].push(edge);
