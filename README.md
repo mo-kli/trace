@@ -176,3 +176,9 @@ The helper checks the notes against the base, head and ordered layer paths. Git,
 For an agent-assisted review, export the stack as an initial set of hints. Ask your coding agent to inspect the actual Git diff in its checkout, use stack_summary and review_layer for context, then call propose_groups once with all proposed questions. Each group has a title, a check explaining what to verify and items containing a path and optional 1-based head line. Use 0 for the diff. The same file can appear in multiple checks. No independent commit or complete partition is required.
 
 In Groups, load the resulting trace-stack.groups.json. For example, a controller file could appear under both “Are all velocities in m/s?” and “Does the watchdog stop motion on stale data?” Each check has independent session progress. Unassigned changed files remain visible. A reference to a line does not certify coverage of the file. Switch back to Git groups to export a strict stack. Proposals never modify stack membership or file review marks.
+
+### Detect overlaps before proposing checks
+
+The MCP stack_summary response includes the first ten overlap hints. Call review_overlaps with the returned next_offset as offset for more. Without groups the tool looks for links across Git layers and shared ROS topics. Pass a draft groups array in the same format as propose_groups to check questions without saving. The response distinguishes shared explicit head lines, shared files and inferred context. Line 0 means the diff and never matches an exact line. Group numbers start at 1.
+
+Ask the agent to inspect the referenced hunks, combine checks only when the intent is duplicated, and retain shared context for distinct behaviors. propose_groups returns the hints again after saving. Topic names may be remapped and exported dependency evidence is sampled, so absence of hints does not imply independence.

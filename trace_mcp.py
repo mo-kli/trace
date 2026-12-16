@@ -4,6 +4,7 @@ from pathlib import Path
 import sys
 from mcp.server.fastmcp import FastMCP
 from trace_stack import draft
+from trace_overlaps import overlaps
 from pydantic import BaseModel, Field
 
 server = FastMCP("Trace review")
@@ -14,7 +15,7 @@ notes = {}
 @server.tool()
 def stack_summary() -> dict:
     """List PR layers, their order, and immutable review revisions."""
-    return {"base": plan["base"], "head": plan["head"], "layers": [
+    return {"overlaps": review_overlaps(), "base": plan["base"], "head": plan["head"], "layers": [
         {"number": i, "title": layer["title"], "paths": layer["paths"]}
         for i, layer in enumerate(plan["layers"], 1)]}
 
@@ -62,7 +63,21 @@ class Question(BaseModel):
 
 
 @server.tool()
-def propose_groups(groups: list[Question]) -> str:
+def review_overlaps(groups: list[Question] | None = None, offset: int = 0) -> dict:
+    """Find potential joint checks before saving. Omit groups for Git layer hints.
+    Pass draft questions for exact line/file overlap and inferred shared context.
+    Group numbers are 1-based. Evidence is sampled. Verify against the diff.
+    """
+    if offset < 0:
+        raise ValueError("Invalid offset")
+    rows = overlaps(plan, None if groups is None else [g.model_dump() for g in groups])
+    return {"scope": "layers" if groups is None else "questions",
+            "total": len(rows), "suggestions": rows[offset:offset+10],
+            "next_offset": offset+10 if len(rows) > offset+10 else None}
+
+
+@server.tool()
+def propose_groups(groups: list[Question]) -> dict:
     """Propose logical review questions, independent of commit boundaries.
     Use shared paths across checks, optional 1-based head lines or 0 for diff.
     Partial coverage is welcome. Save all questions in a single call.
@@ -80,7 +95,8 @@ def propose_groups(groups: list[Question]) -> str:
     target = source.with_suffix(".groups.json")
     target.write_text(json.dumps({"base": plan["base"], "head": plan["head"],
                                   "groups": [g.model_dump() for g in groups]}, indent=2))
-    return f"Load {target.name} in Trace Groups. No stack or review marks changed."
+    return {"message": f"Load {target.name} in Trace Groups. No stack or review marks changed.",
+            "overlaps": review_overlaps(groups)}
 
 
 if __name__ == "__main__":
