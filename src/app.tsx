@@ -1,3 +1,4 @@
+import { Divider } from "./Divider";
 import { useCamera, CameraContext, type Camera } from "./camera";
 import { useGraphHover } from "./useGraphHover";
 import { ZoomBar, SummaryCard, TypeMark } from "./GraphUI";
@@ -1070,91 +1071,119 @@ function Code({
     if (h >= 0) signals.set(h, hint(file.path, lines));
     return signals;
   }, [source, rows, file]);
+  const stops = Array.from(hints.keys());
+  function step(dir: number) {
+    const el = box.current;
+    if (!el) return;
+    const at = Math.round(el.scrollTop / 23);
+    const target =
+      dir === 1
+        ? (stops.find((i) => i > at) ?? stops[0])
+        : ([...stops].reverse().find((i) => i < at) ?? stops.at(-1));
+    if (target !== undefined) el.scrollTop = target * 23;
+  }
   const start = Math.max(0, Math.floor(scroll / 23) - 5);
   return (
-    <div
-      ref={box}
-      className="code"
-      onScroll={(e) => move(e.currentTarget.scrollTop)}
-    >
-      {!data ? (
-        "Loading…"
-      ) : (
-        <div style={{ height: rows.length * 23, paddingTop: start * 23 }}>
-          {rows.slice(start, start + 100).map((r, k) => {
-            const edit =
-              inline && source && "offset" in r && typeof r.offset === "number"
-                ? {
-                    offset: r.offset,
-                    sign: r.mark,
-                    title: "Open diff",
-                    gap: false,
-                  }
-                : marks?.get(r.n);
-            return (
-              <div
-                key={start + k}
-                className={
-                  "loc " +
-                  (edit
-                    ? edit.gap
-                      ? "removedGap "
-                      : edit.sign === "~"
-                        ? "modified "
-                        : edit.sign === "+"
-                          ? "add "
-                          : "del "
-                    : "") +
-                  (source && line === r.n && edit ? "jumped " : "") +
-                  (!source && line < 0 && -line === start + k
-                    ? "jumped "
-                    : "") +
-                  (r.mark === "+"
-                    ? "add"
-                    : r.mark === "-"
-                      ? "del"
-                      : r.mark === "@"
-                        ? "hunk"
-                        : source && !edit && line === r.n
-                          ? "highlight"
-                          : "")
-                }
-              >
-                {hints.get(start + k) && (
-                  <b
-                    className="hint"
-                    title="Possible change type inferred from words in this hunk"
-                  >
-                    {hints.get(start + k)}
-                  </b>
-                )}
-                {!source && <span>{r.old || ""}</span>}
-                <span>{r.n || (inline && source ? r.old : "")}</span>
-                {edit ? (
-                  <button
-                    className="sourceMark"
-                    title={edit.title}
-                    aria-label={edit.title + " L" + r.n}
-                    onClick={() => openDiff(edit.offset)}
-                  >
-                    {edit.sign}
-                  </button>
-                ) : (
-                  <strong>{r.mark === "@" ? "" : r.mark}</strong>
-                )}
-                <code
-                  dangerouslySetInnerHTML={{
-                    __html: hl.highlight(r.text, {
-                      language: file.path.endsWith(".py") ? "python" : "cpp",
-                    }).value,
-                  }}
-                />
-              </div>
-            );
-          })}
+    <>
+      {stops.length > 1 && (
+        <div className="hunks">
+          <button title="Previous hunk" onClick={() => step(-1)}>
+            ↑
+          </button>
+          {stops.filter((i) => i <= Math.round(scroll / 23)).length || 1} /{" "}
+          {stops.length} hunks
+          <button title="Next hunk" onClick={() => step(1)}>
+            ↓
+          </button>
         </div>
       )}
-    </div>
+      <div
+        ref={box}
+        className="code"
+        onScroll={(e) => move(e.currentTarget.scrollTop)}
+      >
+        {!data ? (
+          "Loading…"
+        ) : (
+          <div style={{ height: rows.length * 23, paddingTop: start * 23 }}>
+            {rows.slice(start, start + 100).map((r, k) => {
+              const edit =
+                inline &&
+                source &&
+                "offset" in r &&
+                typeof r.offset === "number"
+                  ? {
+                      offset: r.offset,
+                      sign: r.mark,
+                      title: "Open diff",
+                      gap: false,
+                    }
+                  : marks?.get(r.n);
+              return (
+                <div
+                  key={start + k}
+                  className={
+                    "loc " +
+                    (edit
+                      ? edit.gap
+                        ? "removedGap "
+                        : edit.sign === "~"
+                          ? "modified "
+                          : edit.sign === "+"
+                            ? "add "
+                            : "del "
+                      : "") +
+                    (source && line === r.n && edit ? "jumped " : "") +
+                    (!source && line < 0 && -line === start + k
+                      ? "jumped "
+                      : "") +
+                    (r.mark === "+"
+                      ? "add"
+                      : r.mark === "-"
+                        ? "del"
+                        : r.mark === "@"
+                          ? "hunk"
+                          : source && !edit && line === r.n
+                            ? "highlight"
+                            : "")
+                  }
+                >
+                  {hints.get(start + k) && (
+                    <b
+                      className="hint"
+                      title="Possible change type inferred from words in this hunk"
+                    >
+                      {hints.get(start + k)}
+                    </b>
+                  )}
+                  {!source && <span>{r.old || ""}</span>}
+                  <span>{r.n || (inline && source ? r.old : "")}</span>
+                  {edit ? (
+                    <button
+                      className="sourceMark"
+                      title={edit.title}
+                      aria-label={edit.title + " L" + r.n}
+                      onClick={() => openDiff(edit.offset)}
+                    >
+                      {edit.sign}
+                    </button>
+                  ) : (
+                    <strong>{r.mark === "@" ? "" : r.mark}</strong>
+                  )}
+                  <code
+                    dangerouslySetInnerHTML={{
+                      __html: hl.highlight(r.text, {
+                        language: file.path.endsWith(".py") ? "python" : "cpp",
+                      }).value,
+                    }}
+                  />
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    </>
   );
 }
 function Interfaces({
@@ -1738,6 +1767,7 @@ function App({ review }: { review: Review }) {
               )}
             </aside>
           )}
+          {!wide && side && <Divider side="left" />}
           {!wide && (
             <CameraContext.Provider value={camera}>
               <ReactFlowProvider
@@ -1850,6 +1880,7 @@ function App({ review }: { review: Review }) {
               </ReactFlowProvider>
             </CameraContext.Provider>
           )}
+          {!wide && <Divider side="right" />}
           <article className={wide ? "wide" : ""}>
             <header className="fileHeader">
               <button

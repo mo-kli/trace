@@ -3,7 +3,7 @@
 Continue in order from the first unchecked item. Keep the Git-only workflow usable without an agent. Record verification and limitations here.
 
 - [x] 1. Restore camera, selection and navigation history across Overview, Cluster, Focus and Flow.
-- [ ] 2. Resizable panes and faster diff navigation.
+- [x] 2. Resizable panes and faster diff navigation.
 - [ ] 3. Persistent bookmarks, progress and next unreviewed.
 - [ ] 4. Named clusters and better overview proportions.
 - [ ] 5. Compare inferred dependencies at base and head.
