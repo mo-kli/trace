@@ -1,3 +1,4 @@
+import { Architecture } from "./Architecture";
 import { Divider } from "./Divider";
 import { useCamera, CameraContext, type Camera } from "./camera";
 import { useGraphHover } from "./useGraphHover";
@@ -1232,6 +1233,7 @@ function Interfaces({
     </details>
   );
 }
+const noFiles = new Set<number>();
 function App({ review }: { review: Review }) {
   const { files, repo, range, base, head } = review;
   const allLinks = useMemo(() => index(files), [files]);
@@ -1687,6 +1689,13 @@ function App({ review }: { review: Review }) {
           {range}
         </span>
         <div className="grow" />
+        <Architecture
+          files={files}
+          links={allLinks}
+          select={sel}
+          open={focusFile}
+          hidden={hideTests ? tests : noFiles}
+        />
         <button className="search" onClick={() => query("")}>
           <Search />
           Find file or symbol <kbd>⌘ K</kbd>

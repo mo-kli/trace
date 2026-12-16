@@ -264,7 +264,8 @@ impl Index {
                         data["digest"] = digest;
                     } else {
                         data["signals"] = json!(signals::compare(&digest, &data["digest"]));
-                        before = info["symbols"].clone()
+                        before = info["symbols"].clone();
+                        data["prior"] = json!({"calls":info["calls"],"topics":info["topics"],"imports":info["imports"]});
                     }
                 }
             }
