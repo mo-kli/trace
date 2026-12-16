@@ -373,6 +373,74 @@ function Preview({
     </div>
   );
 }
+function FileCard({
+  i,
+  f,
+  zoom,
+  open,
+}: {
+  i: number;
+  f: FileInfo;
+  zoom: number;
+  open: (id: number, line?: number) => void;
+}) {
+  const detail = zoom > 1.17,
+    close = zoom > 1.55;
+  return (
+    <div title={f.path} className={"card " + f.status}>
+      <div className="cardFile">
+        <span className="refCode">{refCode(i)}</span>
+        <b className="grow">{basename(f)}</b>
+        <u title={f.status} />
+      </div>
+      {!detail && (
+        <div className="row">
+          <span
+            className={
+              "icon " + (msg(f) ? "purple" : f.topics.length ? "blue" : "")
+            }
+          >
+            {icons(f)}
+          </span>
+          <div className="grow">
+            <span>
+              {f.symbols.some((s) => s.kind === "Class") ? title(f) : kind(f)}
+            </span>
+            <div>
+              {f.path.split("/").slice(0, -1).join("/") || "Repository root"}
+            </div>
+          </div>
+        </div>
+      )}
+      {!detail && (
+        <div className="cardTotals">
+          {f.stats ? <Delta file={f} /> : <small>Unchanged</small>}
+        </div>
+      )}
+      {detail && close && f.stats ? (
+        <Preview id={i} open={(id, l) => open(id, l)} />
+      ) : (
+        detail && (
+          <div className="symbols nowheel">
+            {f.symbols.map((s) => (
+              <button
+                key={s.line + s.name}
+                title={s.signature}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  open(i, s.line);
+                }}
+              >
+                {s.name} <span>L{s.line}</span>
+              </button>
+            ))}
+            {!f.symbols.length && basename(f)}
+          </div>
+        )
+      )}
+    </div>
+  );
+}
 function Graph({
   files,
   links,
@@ -455,62 +523,12 @@ function Graph({
         targetPosition: Position.Top,
         data: {
           label: (
-            <div title={f.path} className={"card " + f.status}>
-              <div className="cardFile">
-                <span className="refCode">{refCode(i)}</span>
-                <b className="grow">{basename(f)}</b>
-                <u title={f.status} />
-              </div>
-              {!detail && (
-                <div className="row">
-                  <span
-                    className={
-                      "icon " +
-                      (msg(f) ? "purple" : f.topics.length ? "blue" : "")
-                    }
-                  >
-                    {icons(f)}
-                  </span>
-                  <div className="grow">
-                    <span>
-                      {f.symbols.some((s) => s.kind === "Class")
-                        ? title(f)
-                        : kind(f)}
-                    </span>
-                    <div>
-                      {f.path.split("/").slice(0, -1).join("/") ||
-                        "Repository root"}
-                    </div>
-                  </div>
-                </div>
-              )}
-              {!detail && (
-                <div className="cardTotals">
-                  {f.stats ? <Delta file={f} /> : <small>Unchanged</small>}
-                </div>
-              )}
-              {detail && close && f.stats ? (
-                <Preview id={i} open={(id, l) => handler.current(id, l)} />
-              ) : (
-                detail && (
-                  <div className="symbols nowheel">
-                    {f.symbols.map((s) => (
-                      <button
-                        key={s.line + s.name}
-                        title={s.signature}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handler.current(i, s.line);
-                        }}
-                      >
-                        {s.name} <span>L{s.line}</span>
-                      </button>
-                    ))}
-                    {!f.symbols.length && basename(f)}
-                  </div>
-                )
-              )}
-            </div>
+            <FileCard
+              i={i}
+              f={f}
+              zoom={close ? 2 : detail ? 1.3 : 1}
+              open={(id, l) => handler.current(id, l)}
+            />
           ),
         },
       };
@@ -914,7 +932,7 @@ function App({ review }: { review: Review }) {
     [hover, setHover] = useState<number | null>(null);
   const current = overview || !mapping ? null : cluster;
   const scoped = overview ? null : cluster;
-  const scope = current?.subset ?? scoped?.members ?? changes;
+  const scope = scoped?.members ?? changes;
   const members = useMemo(() => new Set(scope), [scope]);
   const ids = useMemo(
     () =>
@@ -937,8 +955,6 @@ function App({ review }: { review: Review }) {
     jump(l);
     mode(!files[i].stats || l > 0);
     query(null);
-    if (current?.subset && !members.has(i))
-      setCluster({ ...current, subset: undefined });
     if (cluster && !cluster.members.includes(i)) {
       mapCluster(false);
       setCluster(null);
@@ -1231,11 +1247,7 @@ function App({ review }: { review: Review }) {
                 }}
               >
                 <option value="changed">
-                  {current?.subset
-                    ? "Hub files"
-                    : scoped
-                      ? "Cluster files"
-                      : "Review files"}
+                  {scoped ? "Cluster files" : "Review files"}
                 </option>
                 <option value="priority">Review first</option>
                 <option value="all">All files</option>
@@ -1333,17 +1345,15 @@ function App({ review }: { review: Review }) {
             ) : current ? (
               <ClusterMap
                 cluster={current}
-                scope={(subset) => {
-                  setCluster({ ...current, subset });
-                  setAll(false);
-                }}
                 files={files}
                 links={links}
                 select={sel}
                 hover={hover}
                 setHover={setHover}
                 choose={open}
-                preview={(i, show) => <Preview id={i} open={show} />}
+                card={(i, z, show) => (
+                  <FileCard i={i} f={files[i]} zoom={z} open={show} />
+                )}
                 focus={(i) => {
                   open(i);
                   center(i);
@@ -1357,7 +1367,7 @@ function App({ review }: { review: Review }) {
                   cluster
                     ? () => {
                         mapCluster(true);
-                        setCluster({ ...cluster, subset: undefined });
+
                         setAll(false);
                       }
                     : undefined

@@ -211,3 +211,40 @@ test("flow pairs replacements and anchors deletion gaps without duplicating line
     [1, 1, 1, 0],
   );
 });
+
+import { projection } from "../src/graph.ts";
+test("zoom partitions preserve every file and directed cross-group links", () => {
+  const ids = Array.from({ length: 160 }, (_, i) => i);
+  const [, links] = graph(
+    160,
+    ids.slice(1).flatMap((i) => [
+      [i, Math.floor((i - 1) / 3)],
+      [0, i],
+    ]),
+    ids,
+  );
+  const layout = clusterLayout(ids, links);
+  const routes = connections(new Set(ids), links);
+  let nodes = layout.blocks;
+  for (;;) {
+    const { owners, edges } = projection(nodes, routes);
+    assert.equal(owners.size, ids.length);
+    assert.equal(
+      nodes.reduce((n, b) => n + b.files.length, 0),
+      ids.length,
+    );
+    assert.equal(
+      edges.reduce((n, e) => n + e.count, 0),
+      routes.filter((e) => owners.get(e.from) !== owners.get(e.to)).length,
+    );
+    for (const a of nodes)
+      for (const b of nodes)
+        if (a !== b)
+          assert(
+            Math.abs(a.x - b.x) >= (a.width + b.width) / 2 ||
+              Math.abs(a.y - b.y) >= (a.height + b.height) / 2,
+          );
+    if (nodes.every((n) => n.files.length === 1)) break;
+    nodes = nodes.flatMap((n) => (n.children.length ? n.children : [n]));
+  }
+});

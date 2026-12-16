@@ -302,62 +302,128 @@ export function clusterLayout(
       }
     if (before === bestCost) break;
   }
-  const blocks = slots.map((hub) => {
-    const files = [
+  // Partition along real graph branches. Keep incoming paths above the
+  // representative and outgoing paths below it, like the Focus graph.
+  const points = new Map<number, { x: number; y: number }>();
+  const priority = new Map(ordered.map((id, k) => [id, k]));
+  const outgoing = new Map(
+    members.map((i) => [
+      i,
+      new Set(links[i].filter((e) => e.from === i).map((e) => e.to)),
+    ]),
+  );
+  function build(ids: number[]): Branch {
+    const hub = ids[0];
+    const node: Branch = {
       hub,
-      ...ordered.filter((i) => i !== hub && owner.get(i) === hub),
-    ];
-    const radius = Math.ceil(Math.sqrt(files.length / 3));
-    return {
-      hub,
-      files,
-
-      degree: neighbors.get(hub)!.size,
-      width: radius * 510 + 250,
-      height: radius * 224 + 160,
+      files: ids,
       x: 0,
       y: 0,
+      width: 300,
+      height: 210,
+      children: [],
     };
-  });
-  const cellW = Math.max(...blocks.map((b) => b.width)) + 80;
-  const cellH = Math.max(...blocks.map((b) => b.height)) + 80;
-  const points = new Map<number, { x: number; y: number }>();
-  const centers = new Map<number, { x: number; y: number }>();
-  for (const [k, b] of blocks.entries()) {
-    const cx = ((k % cols) + 0.5) * cellW,
-      cy = (Math.floor(k / cols) + 0.5) * cellH;
-    centers.set(b.hub, { x: cx, y: cy });
-    b.x = cx - b.width / 2;
-    b.y = cy - b.height / 2;
-    // Place the hub at the origin and expand along real dependency links.
-    const frontier = [b.hub],
-      seen = new Set(frontier);
-    for (const parent of frontier)
-      for (const child of neighbors.get(parent)!) {
-        if (owner.get(child) !== b.hub || seen.has(child)) continue;
-        frontier.push(child);
-        seen.add(child);
+    if (ids.length === 1) return node;
+    const pending = new Set(ids.slice(1));
+    const above: number[] = [],
+      below: number[] = [];
+    const queue = [hub],
+      upstream = new Set<number>();
+    for (const i of queue) {
+      for (const j of neighbors.get(i)!) {
+        if (!pending.delete(j)) continue;
+        queue.push(j);
+        if (i === hub ? !outgoing.get(i)!.has(j) : upstream.has(i))
+          upstream.add(j);
+        (upstream.has(j) ? above : below).push(j);
       }
-    let ring = 0,
-      start = 0;
-    frontier.forEach((id, j) => {
-      if (j > 3 * ring * (ring + 1)) {
-        start = j;
-        ring++;
+    }
+    // A partition may contain siblings joined through a parent outside it.
+    if (pending.size === ids.length - 1) {
+      // Sibling leaves share the same external parent. Stack their
+      // cards in a short column instead of inventing a dependency.
+      const cols = ids.length <= 12 ? 1 : Math.ceil(ids.length / 12),
+        rows = Math.ceil(ids.length / cols);
+      node.width = cols * 300;
+      node.height = rows * 210;
+      for (let i = 0; i < cols; i++) {
+        const part = ids.slice(i * rows, (i + 1) * rows);
+        if (!part.length) continue;
+        if (cols === 1) {
+          part.forEach((id, j) =>
+            node.children.push({
+              ...build([id]),
+              y: (j - (rows - 1) / 2) * 210,
+            }),
+          );
+        } else
+          node.children.push({ ...build(part), x: (i - (cols - 1) / 2) * 300 });
       }
-      const angle =
-        (2 * Math.PI * (j - start)) /
-        Math.min(frontier.length - start, Math.max(1, 6 * ring));
-      points.set(id, {
-        x: cx + ring * 255 * Math.cos(angle) - 92,
-        y: cy + ring * 112 * Math.sin(angle) - 30,
-      });
-    });
+      return node;
+    }
+    below.push(...pending);
+    const center = build([hub]);
+    if (ids.length > 12) {
+      center.width = 900;
+      center.height = 540;
+      node.width = center.width;
+      node.height = center.height;
+    }
+    node.children.push(center);
+    for (const side of [above, below]) {
+      if (!side.length) continue;
+      const size =
+        side.length <= 5
+          ? 1
+          : Math.ceil(
+              side.length / Math.min(5, Math.ceil(Math.sqrt(side.length))),
+            );
+      const row: Branch[] = [];
+      for (let k = 0; k < side.length; k += size) {
+        const group = side
+          .slice(k, k + size)
+          .sort((a, b) => priority.get(a)! - priority.get(b)!);
+        row.push(build(group));
+      }
+      const width = row.reduce((n, c) => n + c.width, 0);
+      const height = Math.max(...row.map((c) => c.height));
+      let x = -width / 2;
+      for (const c of row) {
+        c.x = x + c.width / 2;
+        c.y =
+          center.y +
+          (above === side ? -1 : 1) * (center.height / 2 + c.height / 2);
+        x += c.width;
+        node.children.push(c);
+      }
+      node.width = Math.max(node.width, width);
+      node.height += height;
+      for (const c of node.children)
+        c.y += ((above === side ? 1 : -1) * height) / 2;
+    }
+    return node;
   }
+  const blocks = slots.map((hub) => ({
+    ...build([
+      hub,
+      ...ordered.filter((i) => i !== hub && owner.get(i) === hub),
+    ]),
+    degree: neighbors.get(hub)!.size,
+  }));
+  const cellW = Math.max(...blocks.map((b) => b.width)) + 140;
+  const cellH = Math.max(...blocks.map((b) => b.height)) + 140;
+  function place(n: Branch, x: number, y: number) {
+    n.x += x;
+    n.y += y;
+    if (!n.children.length) points.set(n.hub, { x: n.x, y: n.y });
+    for (const c of n.children) place(c, n.x, n.y);
+  }
+  blocks.forEach((b, k) =>
+    place(b, ((k % cols) + 0.5) * cellW, (Math.floor(k / cols) + 0.5) * cellH),
+  );
   return {
     points,
     blocks,
-    centers,
     owner,
     neighbors,
     ordered,
@@ -368,6 +434,15 @@ export function clusterLayout(
     height: Math.ceil(hubs.length / cols) * cellH,
   };
 }
+export type Branch = {
+  hub: number;
+  files: number[];
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  children: Branch[];
+};
 
 // Assign each patch line once, even when several statements share a line.
 // Pair replacements in order. A removal without a surviving line is a
@@ -431,4 +506,27 @@ export function flowChanges(
   }
   flush();
   return counts;
+}
+
+// Project links onto the visible partition. Keep both directions distinct.
+export function projection(
+  nodes: Branch[],
+  routes: ReturnType<typeof connections>,
+) {
+  const owners = new Map<number, Branch>();
+  for (const node of nodes) for (const id of node.files) owners.set(id, node);
+  const edges = new Map<
+    string,
+    { a: Branch; b: Branch; count: number; label: string }
+  >();
+  for (const { from, to, labels } of routes) {
+    const a = owners.get(from)!,
+      b = owners.get(to)!;
+    if (a === b) continue;
+    const key = a.hub + ":" + b.hub;
+    const edge = edges.get(key);
+    if (edge) edge.count++;
+    else edges.set(key, { a, b, count: 1, label: labels.join(", ") });
+  }
+  return { owners, edges: [...edges.values()] };
 }
