@@ -765,9 +765,14 @@ aside .file {
   text-align: right;
   flex-shrink: 0;
 }
+.snippet button {
+  align-items: flex-start;
+}
 .snippet code {
-  overflow: hidden;
-  text-overflow: ellipsis;
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  tab-size: 2;
 }
 .snippet button:hover {
   background: #34536b;
@@ -1021,7 +1026,9 @@ aside .file {
 }
 .summary {
   width: 100%;
-  height: 100%;
+  height: 134px;
+  position: relative;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -1029,8 +1036,8 @@ aside .file {
   border: 2px solid #536e8b;
   border-radius: 12px;
   background: #1a293c;
-  padding: 12px 16px;
-  gap: 6px;
+  padding: 18px 12px 12px;
+  gap: 12px;
   text-align: left;
 }
 .summary.bundle {
@@ -1047,11 +1054,7 @@ aside .file {
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-.summary strong {
-  font-size: 23px;
-}
 .summary span {
-  font-size: 19px;
   color: #b1ccdf;
 }
 .summary small {
@@ -1122,4 +1125,170 @@ aside .file {
 }
 .flowEntry .del {
   color: #ffabb2;
+}
+.summaryTitle,
+.summaryStats,
+.composition,
+.churn div {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  gap: 8px;
+}
+.summaryTitle svg {
+  width: 29px;
+  height: 29px;
+  flex-shrink: 0;
+}
+.summaryTitle strong {
+  font-size: 21px;
+}
+.summaryStats {
+  justify-content: space-between;
+}
+.summaryStats small {
+  flex-shrink: 0;
+  font-size: 16px;
+}
+.summaryStats span {
+  font-size: 17px;
+}
+.composition {
+  position: absolute;
+  inset: 0 0 auto;
+  gap: 2px;
+  height: 8px;
+}
+.composition i,
+.churn i {
+  height: 100%;
+}
+.churn {
+  height: 10px;
+  width: 100%;
+  background: #0b1522;
+  border-radius: 4px;
+  overflow: hidden;
+}
+.churn div {
+  height: 100%;
+  gap: 0;
+}
+.churn i:first-child {
+  background: #64dbb0;
+}
+.churn i:last-child {
+  background: #ff899d;
+}
+.glyph .composition {
+  height: 17px;
+}
+.glyph .churn {
+  height: 17px;
+}
+.glyph .summaryTitle {
+  justify-content: center;
+  gap: 14px;
+  font-size: 50px;
+}
+.glyph .summaryTitle svg {
+  width: 68px;
+  height: 68px;
+}
+.glyph {
+  padding: 24px 12px 9px;
+}
+.clusterMap .mapKey {
+  padding: 0;
+  pointer-events: auto;
+  color: #c5d6e8;
+}
+.mapKey button {
+  font-size: 12px;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.keyBody {
+  white-space: normal;
+  width: 240px;
+  padding: 8px 14px 14px;
+  font-size: 12px;
+  line-height: 1.55;
+  background: #151e2b;
+}
+.keyBody span {
+  margin: 4px 0;
+}
+.keyBody b {
+  margin-left: auto;
+}
+.keyBody hr {
+  border: none;
+  border-top: var(--border);
+}
+.zoomBar {
+  width: clamp(88px, 9vw, 140px);
+  padding: 4px 0 7px;
+  display: grid;
+  gap: 7px;
+}
+.zoomBar span {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  color: #d7e4f6;
+}
+.zoomBar b {
+  color: var(--mint);
+  font-variant-numeric: tabular-nums;
+}
+.zoomBar input {
+  appearance: none;
+  height: 5px;
+  border-radius: 5px;
+  margin: 0;
+  width: 100%;
+  padding: 0;
+}
+.zoomBar input::-webkit-slider-thumb {
+  appearance: none;
+  background: #d6fff5;
+  border-radius: 50%;
+  width: 11px;
+  height: 11px;
+  box-shadow: 0 0 6px #62dcb77a;
+}
+.canvas {
+  container-type: inline-size;
+}
+@container (max-width:410px) {
+  .canvas .focus {
+    bottom: 85px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .summary,
+  .branch,
+  .wires g,
+  .wires path {
+    transition:
+      box-shadow 0.16s,
+      opacity 0.16s,
+      stroke 0.16s,
+      outline-color 0.16s;
+  }
+  .summary:hover,
+  .branch.lit {
+    box-shadow: 0 0 22px #59e2bf40;
+  }
+  .branch .summary {
+    animation: appear 0.18s ease-out;
+  }
+  @keyframes appear {
+    from {
+      opacity: 0.55;
+    }
+  }
 }

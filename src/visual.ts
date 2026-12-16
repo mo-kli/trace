@@ -1,0 +1,56 @@
+import type { FileInfo } from "./model";
+
+export const palette = {
+  "ROS interface": "#c299ff",
+  "ROS node": "#58dce6",
+  Test: "#f2ad68",
+  Header: "#9cacf8",
+  "C++": "#65a8ff",
+  Python: "#f4d367",
+  Config: "#e798c8",
+  Other: "#9fb4ca",
+};
+export type Family = keyof typeof palette;
+export function family(f: FileInfo): Family {
+  const path = f.path.toLowerCase();
+  if (/\.(msg|srv|action|idl)$/.test(path)) return "ROS interface";
+  if (f.topics.length) return "ROS node";
+  if (/(^|\/)(tests?\/|test_)|[_.]test\./.test(path)) return "Test";
+  if (/\.(h|hh|hpp|hxx)$/.test(path)) return "Header";
+  if (/\.(c|cpp|cc|cxx)$/.test(path)) return "C++";
+  if (/\.pyi?$/.test(path)) return "Python";
+  if (/\.(ya?ml|toml|json|xml|ini|cmake|launch)$|cmakelists\.txt$/.test(path))
+    return "Config";
+  return "Other";
+}
+export function summarize(files: FileInfo[], ids: number[]) {
+  const counts = new Map<Family, number>();
+  let add = 0,
+    del = 0,
+    binary = 0;
+  for (const id of ids) {
+    const f = files[id],
+      key = family(f);
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+    if (!f.stats) continue;
+    const [a, d] = f.stats.map(Number);
+    if (!Number.isFinite(a + d)) binary++;
+    else {
+      add += a;
+      del += d;
+    }
+  }
+  const mix = [...counts].sort((a, b) => b[1] - a[1]);
+  const total = add + del;
+  return {
+    add,
+    del,
+    binary,
+    mix,
+    total,
+    volume: Math.min(100, Math.log2(1 + total) * 10),
+  };
+}
+// Screen pixels. One more band per doubling, capped for dense fan-in.
+export const weight = (count: number) =>
+  Math.min(7, 1.25 + Math.log2(Math.max(1, count)) * 1.12);

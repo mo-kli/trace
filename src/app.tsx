@@ -1,3 +1,5 @@
+import { ZoomBar, SummaryCard } from "./GraphUI";
+import { weight, summarize } from "./visual";
 import { impact } from "./impact";
 import { ClusterMap, type Cluster } from "./ClusterMap";
 import { priority, hint } from "./priority";
@@ -580,6 +582,7 @@ function Graph({
   const handler = useRef(open);
   handler.current = open;
   const lastClick = useRef({ id: "", time: 0 });
+  const compact = zoom < 0.49 ? 2 : zoom < 0.85 ? 1 : 0;
   const detail = zoom > 1.17;
   const close = zoom > 1.55;
   const { nodes, edges } = useMemo(() => {
@@ -610,7 +613,7 @@ function Graph({
         data: { points: route.points, x: route.x, y: route.y },
         label: route.label,
         ariaLabel: labels.join(", "),
-        style: { stroke: "#73869f", strokeWidth: 1.55 },
+        style: { stroke: "#73869f", strokeWidth: weight(labels.length) },
         markerEnd: { type: MarkerType.ArrowClosed, color: "#93a9c1" },
       };
     });
@@ -623,7 +626,14 @@ function Graph({
         sourcePosition: Position.Bottom,
         targetPosition: Position.Top,
         data: {
-          label: (
+          label: compact ? (
+            <SummaryCard
+              f={f}
+              count={1}
+              stats={summarize([f], [0])}
+              tiny={compact === 2}
+            />
+          ) : (
             <FileCard
               i={i}
               f={f}
@@ -635,7 +645,7 @@ function Graph({
       };
     });
     return { nodes, edges };
-  }, [ids, detail, close, files, links]);
+  }, [ids, detail, close, files, links, compact]);
   const active = hover !== null && ids.has(hover) ? hover : select;
   const styled = edges.map((e) => {
     const near = +e.source === active || +e.target === active;
@@ -644,7 +654,7 @@ function Graph({
       label: near || edges.length < 7 ? e.label : undefined,
       style: {
         stroke: near ? "#5ad5bc" : "#70839b",
-        strokeWidth: near ? 2 : 1.45,
+        strokeWidth: e.style.strokeWidth + (near ? 0.65 : 0),
         opacity: near ? 1 : 0.65,
       },
       zIndex: near ? 1 : 0,
@@ -810,7 +820,7 @@ function Graph({
           >
             <Minus />
           </button>
-          {Math.round(zoom * 100)}%
+          <ZoomBar zoom={zoom} />
           <button
             title="Zoom in to symbols"
             onClick={() => flow.zoomIn({ duration: 220 })}

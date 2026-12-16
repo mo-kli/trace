@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ReactFlow, useReactFlow, ViewportPortal } from "@xyflow/react";
 import { Maximize, Plus, Minus, Network } from "lucide-react";
 import { clusterLayout, connections, type Branch, projection } from "./graph";
+import { SummaryCard, ZoomBar, TypeMark } from "./GraphUI";
+import { summarize, weight } from "./visual";
 import { FileInfo, index, basename } from "./model";
 
 export type Cluster = { members: number[]; number: number };
@@ -65,6 +67,7 @@ export function ClusterMap({
   }, [select]);
   const threshold = (b: Branch) =>
     Math.min(0.5, 390 / Math.min(b.width, b.height * 2));
+  const partitionZoom = Math.min(0.5, zoom);
   const { nodes, owners, edges } = useMemo(() => {
     const nodes: Branch[] = [];
     function visit(b: Branch, root = false) {
@@ -73,20 +76,32 @@ export function ClusterMap({
         return;
       }
       const split =
-        (root && layout.blocks.length === 1) || zoom >= threshold(b);
+        (root && layout.blocks.length === 1) || partitionZoom >= threshold(b);
       if (split) b.children.forEach((c) => visit(c));
       else nodes.push(b);
     }
     layout.blocks.forEach((b) => visit(b, true));
     return { nodes, ...projection(nodes, routes) };
-  }, [layout, routes, zoom]);
+  }, [layout, routes, partitionZoom]);
+  const stats = useMemo(() => {
+    const cache = new Map<Branch, ReturnType<typeof summarize>>();
+    function visit(b: Branch) {
+      cache.set(b, summarize(files, b.files));
+      b.children.forEach(visit);
+    }
+    layout.blocks.forEach(visit);
+    return cache;
+  }, [layout, files]);
+  const [keyOpen, showKey] = useState(false);
+  const mix = useMemo(() => summarize(files, members).mix, [files, members]);
   const active = owners.get(hover ?? (pinned ? select : -1));
+  const hovered = hover !== null && active ? stats.get(active) : undefined;
   const scale = (b: Branch) =>
-    zoom >= 0.53
+    zoom >= 0.5
       ? 1
       : layout.blocks.some((root) => root === b)
-        ? Math.min(layout.cellW / 280, layout.cellH / 180, 0.65 / zoom)
-        : Math.min(b.width / 270, b.height / 155, 0.65 / zoom);
+        ? Math.min(layout.cellW / 280, layout.cellH / 180, 0.74 / zoom)
+        : Math.min(b.width / 270, b.height / 155, 0.74 / zoom);
   const highlighted = new Set<Branch>();
   const wires = edges.map(({ a, b, count, label }) => {
     const near = a === active || b === active;
@@ -112,10 +127,8 @@ export function ClusterMap({
           d={path}
           fill="none"
           stroke={near ? "#62dcb7" : "#7597bb"}
-          strokeWidth={
-            (near ? 2.3 : 1.2 + Math.min(1.5, Math.log2(count) * 0.35)) / zoom
-          }
-          markerEnd="url(#arrow)"
+          strokeWidth={(weight(count) + (near ? 0.85 : 0)) / zoom}
+          markerEnd={near ? "url(#activeArrow)" : "url(#arrow)"}
         />
         {caption &&
           (near || (count > 1 && edges.length < 75) || edges.length < 25) && (
@@ -177,16 +190,24 @@ export function ClusterMap({
             >
               <svg className="wires">
                 <defs>
-                  <marker
-                    id="arrow"
-                    markerWidth="6"
-                    markerHeight="6"
-                    refX="6"
-                    refY="3"
-                    orient="auto"
-                  >
-                    <path d="M0 0 L6 3 L0 6Z" fill="#95badc" />
-                  </marker>
+                  {["arrow", "activeArrow"].map((id, j) => (
+                    <marker
+                      key={id}
+                      id={id}
+                      markerUnits="userSpaceOnUse"
+                      viewBox="0 0 10 10"
+                      markerWidth={11 / zoom}
+                      markerHeight={11 / zoom}
+                      refX={10}
+                      refY={5}
+                      orient="auto"
+                    >
+                      <path
+                        d="M0 0 L10 5 L0 10Z"
+                        fill={j ? "#62dcb7" : "#95badc"}
+                      />
+                    </marker>
+                  ))}
                 </defs>
                 {wires}
               </svg>
@@ -194,13 +215,6 @@ export function ClusterMap({
                 const i = b.hub,
                   f = files[i],
                   group = b.files.length > 1;
-                const [add, del] = b.files.reduce(
-                  ([a, d], j) => [
-                    a + (Number(files[j].stats?.[0]) || 0),
-                    d + (Number(files[j].stats?.[1]) || 0),
-                  ],
-                  [0, 0],
-                );
                 function show(id: number, line?: number) {
                   pin(true);
                   prev.current = id;
@@ -240,21 +254,13 @@ export function ClusterMap({
                       !group && locate(i, zoom > 1.17 ? 1.8 : 1.35)
                     }
                   >
-                    {group || zoom < 0.53 ? (
-                      <button
-                        className={"summary " + (group ? "bundle" : "")}
-                        title={f.path}
-                      >
-                        <strong>{basename(f)}</strong>
-                        <span>
-                          {group
-                            ? b.files.length + " files"
-                            : f.path.split("/").slice(-2, -1)[0] || f.status}
-                        </span>
-                        <small>
-                          <em>+{add}</em> <i>−{del}</i>
-                        </small>
-                      </button>
+                    {group || zoom < 0.85 ? (
+                      <SummaryCard
+                        f={f}
+                        count={b.files.length}
+                        stats={stats.get(b)!}
+                        tiny={zoom * scale(b) < 0.49}
+                      />
                     ) : (
                       card(i, zoom, show)
                     )}
@@ -264,14 +270,45 @@ export function ClusterMap({
             </div>
           </ViewportPortal>
         </ReactFlow>
-        <div className="legend">
-          {nodes.length} nodes · {members.length} files · Zoom for detail
+        <div className="legend mapKey">
+          <button aria-expanded={keyOpen} onClick={() => showKey(!keyOpen)}>
+            {hover !== null && active && hovered ? (
+              <>
+                {basename(files[hover])} ·{" "}
+                {active.files.length > 1
+                  ? active.files.length + " files"
+                  : hovered.mix[0][0]}{" "}
+                · <em>+{hovered.add}</em> <i>−{hovered.del}</i>
+              </>
+            ) : (
+              nodes.length + " nodes · " + members.length + " files"
+            )}{" "}
+            · Key {keyOpen ? "−" : "+"}
+          </button>
+          {keyOpen && (
+            <div className="keyBody">
+              {(active ? stats.get(active)!.mix : mix).map(([key, n]) => (
+                <span key={key}>
+                  <TypeMark kind={key} />
+                  {key}
+                  <b>{n}</b>
+                </span>
+              ))}
+              <hr />
+              Top stripe shows file mix. The icon marks the most common type.
+              <p>
+                Bottom bar shows edited lines on a log scale. <em>Added</em> ·{" "}
+                <i>Removed</i>
+              </p>
+              Thicker arrows connect more file pairs.
+            </div>
+          )}
         </div>
         <div className="tools">
           <button title="Zoom out" onClick={() => flow.zoomOut()}>
             <Minus />
           </button>
-          {Math.round(zoom * 100)}%
+          <ZoomBar zoom={zoom} cluster />
           <button title="Zoom in" onClick={() => flow.zoomIn()}>
             <Plus />
           </button>
