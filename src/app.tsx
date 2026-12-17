@@ -1,3 +1,4 @@
+import { edgeTypes } from "./RoutedEdge";
 import { Picker } from "./Picker";
 import { api, setSession } from "./session";
 import type { ReviewQuestion } from "./groups";
@@ -19,8 +20,6 @@ import { createRoot } from "react-dom/client";
 import {
   ReactFlow,
   getViewportForBounds,
-  BaseEdge,
-  type EdgeProps,
   Background,
   MarkerType,
   ReactFlowProvider,
@@ -79,28 +78,6 @@ const stats = (f: FileInfo) =>
       <em>+{f.stats[0]}</em> <i>−{f.stats[1]}</i>
     </small>
   );
-type Point = { x: number; y: number };
-function RoutedEdge({ data, markerEnd, style, label }: EdgeProps) {
-  const { points, x, y } = data as { points: Point[]; x: number; y: number };
-  // Dagre chooses the side of each card, including for feedback edges.
-  const path = points
-    .map((p, i) => (i ? "L" : "M") + p.x + " " + p.y)
-    .join(" ");
-  return (
-    <BaseEdge
-      path={path}
-      markerEnd={markerEnd}
-      style={style}
-      label={label}
-      labelX={x}
-      labelY={y}
-      labelStyle={{ fill: "#bacce3", fontFamily: "monospace", fontSize: 12 }}
-      labelBgStyle={{ fill: "#101722" }}
-      labelBgPadding={[5, 3]}
-    />
-  );
-}
-const edgeTypes = { routed: RoutedEdge };
 type Chart = {
   steps: { kind: string; text: string; line: number; end: number }[];
   edges: [number, number, string][];

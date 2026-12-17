@@ -1,0 +1,88 @@
+.systemGrid {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: clamp(168px, 16vw, 240px) minmax(0, 1fr) clamp(
+      220px,
+      22vw,
+      340px
+    );
+}
+.systemList {
+  padding: 14px;
+  overflow: auto;
+  background: #151f2c;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.systemList button {
+  width: 100%;
+  display: block;
+  text-align: left;
+  margin: 5px 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.systemList small,
+.systemList code {
+  display: block;
+  line-height: 1.55;
+}
+.systemList h3 {
+  margin: 5px;
+  font-size: 19px;
+}
+.systemList h4 {
+  margin: 20px 6px 6px;
+  color: #acc3de;
+}
+.callProof {
+  border-top: var(--border);
+}
+.callProof button {
+  margin: 0;
+  padding: 5px 8px;
+}
+.callProof button:first-child {
+  color: #9bcaff;
+}
+.systemCanvas .react-flow__node-default {
+  width: 212px !important;
+}
+.systemNode {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 10px 12px;
+  color: #eff6ff;
+  height: 90px;
+  background: #1a293b;
+  border-radius: 10px;
+  text-align: left;
+  border: 1px solid #536781;
+  cursor: pointer;
+}
+.systemNode[aria-current="true"],
+.systemNode:hover {
+  border-color: var(--mint);
+  box-shadow: 0 0 0 3px #58deba23;
+}
+.systemNode small,
+.systemNode strong {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.systemNode strong {
+  font-size: 16px;
+}
+.systemNode span {
+  float: right;
+}
+.noEvidence {
+  position: absolute;
+  top: 10%;
+  width: 100%;
+  text-align: center;
+  pointer-events: none;
+}

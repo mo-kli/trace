@@ -1,3 +1,4 @@
+import { SystemView } from "./SystemView";
 import { Detail } from "./Detail";
 import { ComponentView } from "./ComponentView";
 import { useState, useMemo, useRef } from "react";
@@ -25,7 +26,7 @@ export function Architecture({
   hidden: Set<number>;
 }) {
   const [focus, point] = useState(select);
-  const [view, changeView] = useState("Map");
+  const [view, changeView] = useState("System");
   const ref = useRef<HTMLDialogElement>(null);
   const [show, set] = useState(false),
     [filter, search] = useState(""),
@@ -124,6 +125,7 @@ export function Architecture({
         <header>
           Architecture{" "}
           {[
+            "System",
             "Map",
             "Matrix",
             "Treemap",
@@ -144,7 +146,20 @@ export function Architecture({
           <div className="grow" />
           <button onClick={() => ref.current?.close()}>Close</button>
         </header>
-        {show && ["UML", "Impact", "Behavior", "Slices"].includes(view) ? (
+        {show && view === "System" ? (
+          <SystemView
+            {...{ files, links, before, hidden }}
+            select={focus}
+            detail={(i) => {
+              point(i);
+              changeView("Behavior");
+            }}
+            open={(i, l) => {
+              ref.current?.close();
+              open(i, l);
+            }}
+          />
+        ) : show && ["UML", "Impact", "Behavior", "Slices"].includes(view) ? (
           <Detail
             {...{ view, files, links, before, hidden, focus, point }}
             open={(i, l) => {

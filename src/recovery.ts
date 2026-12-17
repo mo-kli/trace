@@ -88,7 +88,20 @@ function snapshot(input: Input, base: boolean) {
       }
     const lookup = new Map<string, Target | undefined>();
     function resolve(raw: string, owner: Unit) {
-      const name = raw.replace(/::|->/g, ".");
+      let name = raw.replace(/::|->/g, ".");
+      const field = name.replace(/^(self|this)\./, "").split(".");
+      if (
+        field.length === 2 &&
+        (name.startsWith("self.") || !f.path.endsWith(".py"))
+      ) {
+        const types = new Set(
+          owner.members[0]?.sym.bindings
+            ?.filter(([key]) => key === field[0])
+            .map(([, value]) => value),
+        );
+        if (types.size > 1) return;
+        if (types.size === 1) name = [...types][0] + "." + field[1];
+      }
       if (!/^[\w.]+$/.test(name)) return;
       const local = (k: string) => defs.get(file + ":" + k);
       if (/^(self|this)\./.test(name))

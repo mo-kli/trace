@@ -36,6 +36,25 @@ Run `trace --browse` from any directory and open the printed loopback address. I
 
 Click an initialized submodule in the side pane to browse its own refs and use Parent repository to go back. Root reviews expand the committed pins automatically. Git previews count a changed submodule pin as one path, so expanded review totals can differ. The picker reads committed objects only, including objects in a second local clone via Git alternates. It does not fetch, switch branches or stage files. Stack creation still requires both commits to be available in the checkout running the stack helper.
 
+## Review interactions with System
+
+**Architecture → System** starts with a changed class or function. Entry points are ranked by edits, changed interactions and coordination of other symbols. The sidebar also includes unchanged endpoints of changed links. Search by method, class or path to bring other indexed code into view.
+
+- Solid arrows indicate calls or construction. Dashed arrows indicate a nested value transfer such as `motor.move(planner.plan(state))`. Use **Results only** to isolate these transfers.
+- **Before**, **Diff** and **After** switch the visible interactions in a fixed layout. Node badges describe the full comparison. Select a node for evidence, then select a source line or a removed call's file diff. Double-click a node to center its neighborhood.
+- The worker compares Tree-sitter definitions and direct calls for both revisions. A body edit means the body text changed, including comments and whitespace. An orchestrator calls or constructs at least two other nodes in the head revision. A root caller has outgoing links and no resolved incoming calls.
+- Views are bounded to 12 nodes and 20 arrows. Dense roots use a five-node sample prioritizing changes. The inspector retains all resolved relationships, with repeated calls collapsed to the first site per relationship. Unresolved calls, dynamic dispatch, variable-mediated data flow and framework wiring may be missing. Same-class calls are folded into the class. The graph is static evidence and cannot establish runtime order.
+
+Try the controller demo from the built checkout.
+
+```sh
+trace_bin="$PWD/target/release/trace"
+demo=$(./system-demo.sh)
+(cd "$demo" && "$trace_bin" review main...HEAD)
+```
+
+Open **Architecture → System → Results only**. Switch from **Before** to **After** to see how the new Safety check intercepts the path passed from Planner to Motor. Select Safety to inspect its check method.
+
 ## Try the architecture prototypes
 
 Open **Architecture** on a comparison. The overview views use indexed declarations and inferred relationships touching changed files. Directory boundaries approximate components. Wide directories fold into alphabetical ranges of siblings. Select **Explore** to drill down and use the breadcrumb to return. Each level shows connections within that scope.
