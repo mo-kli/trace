@@ -1,3 +1,4 @@
+import { Flag } from "./LogicGuide";
 import { useReactFlow } from "@xyflow/react";
 import { useState } from "react";
 import { createPortal } from "react-dom";
@@ -85,6 +86,7 @@ export function SummaryCard({
         "summary " + (count > 1 ? "bundle " : "") + (tiny ? "glyph" : "")
       }
     >
+      {!unit && count === 1 && <Flag files={[f]} />}
       <div className="composition">
         {mix.map(([key, n]) => (
           <i key={key} style={{ flex: n, background: palette[key] }} />

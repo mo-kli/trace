@@ -1,3 +1,4 @@
+import { LogicGuide, Flag } from "./LogicGuide";
 import { BehaviorGraph } from "./BehaviorGraph";
 import { Picker } from "./Picker";
 import { api, setSession } from "./session";
@@ -532,6 +533,7 @@ function FileCard({
         "card " + f.status + (basename(f).length > 18 ? " longName" : "")
       }
     >
+      <Flag files={[f]} />
       <div className="cardFile">
         <span className="refCode">{refCode(i)}</span>
         <b className="grow">{basename(f)}</b>
@@ -1930,161 +1932,172 @@ function App({ review }: { review: Review }) {
           )}
           {!wide && side && <Divider side="left" />}
           {!wide && (
-            <CameraContext.Provider value={camera}>
-              <ReactFlowProvider
-                key={
-                  epoch +
-                  ":" +
-                  route +
-                  (tracing
-                    ? "flow"
-                    : behavior
-                      ? "behavior"
-                      : overview
-                        ? "all"
-                        : current
-                          ? "cluster"
-                          : "local")
-                }
-              >
-                {tracing ? (
-                  <FunctionFlow
-                    id={sel}
-                    file={f}
-                    line={line}
-                    go={(l) => {
-                      repeatJump((n) => n + 1);
-                      jump(l);
-                      mode(l > 0);
-                    }}
-                    leave={() => trace(false)}
-                  />
-                ) : questions ? (
-                  <QuestionMap
-                    {...{
-                      proposal,
-                      checked,
-                      toggleCheck,
-                    }}
-                    hidden={hideTests ? tests : noFiles}
-                    {...questionView}
-                    update={(query, page) => updateQuestions({ query, page })}
-                    {...{ files, select: sel, line, hover, setHover }}
-                    leave={() => {
-                      remember();
-                      showQuestions(false);
-                    }}
-                    go={(i, offset, sourceLine = 0) => {
-                      remember();
-                      pick(i);
-                      jump(sourceLine || -offset);
-                      mode(sourceLine > 0);
-                      repeatJump((n) => n + 1);
-                    }}
-                  />
-                ) : behavior ? (
-                  <BehaviorGraph
-                    {...{ symbolScope, setSymbolScope }}
-                    files={files}
-                    links={allLinks}
-                    before={priorLinks}
-                    hidden={hideTests ? tests : noFiles}
-                    select={sel}
-                    line={line}
-                    hover={hover}
-                    setHover={setHover}
-                    leave={() => {
-                      remember();
-                      setBehavior(false);
-                    }}
-                    open={(i, l) => {
-                      open(i, l);
-                      repeatJump((n) => n + 1);
-                    }}
-                  />
-                ) : overview ? (
-                  <Overview
-                    files={files}
-                    links={links}
-                    changes={changes}
-                    explore={(members, number, initial) => {
-                      open(initial);
-                      setCluster({ members, number });
-                      mapCluster(true);
-                      setOverview(false);
-                      setAll(false);
-                      rank(false);
-                      fold(new Map());
-                    }}
-                    done={done}
-                    choose={focusFile}
-                    local={focusFile}
-                    select={sel}
-                    hover={hover}
-                    setHover={setHover}
-                  />
-                ) : current ? (
-                  <ClusterMap
-                    cluster={current}
-                    files={files}
-                    links={links}
-                    select={sel}
-                    hover={hover}
-                    setHover={setHover}
-                    choose={open}
-                    card={(i, z, show) => (
-                      <FileCard i={i} f={files[i]} zoom={z} open={show} />
-                    )}
-                    focus={focusFile}
-                    overview={() => {
-                      remember();
-                      setOverview(true);
-                    }}
-                  />
-                ) : (
-                  <Graph
-                    returnCluster={
-                      cluster
-                        ? () => {
-                            remember();
-                            mapCluster(true);
+            <LogicGuide
+              files={files}
+              changes={questions || tracing ? [] : changes}
+              links={links}
+              open={(i, l) => {
+                if (behavior) open(i, l);
+                else focusFile(i, l);
+                repeatJump((n) => n + 1);
+              }}
+            >
+              <CameraContext.Provider value={camera}>
+                <ReactFlowProvider
+                  key={
+                    epoch +
+                    ":" +
+                    route +
+                    (tracing
+                      ? "flow"
+                      : behavior
+                        ? "behavior"
+                        : overview
+                          ? "all"
+                          : current
+                            ? "cluster"
+                            : "local")
+                  }
+                >
+                  {tracing ? (
+                    <FunctionFlow
+                      id={sel}
+                      file={f}
+                      line={line}
+                      go={(l) => {
+                        repeatJump((n) => n + 1);
+                        jump(l);
+                        mode(l > 0);
+                      }}
+                      leave={() => trace(false)}
+                    />
+                  ) : questions ? (
+                    <QuestionMap
+                      {...{
+                        proposal,
+                        checked,
+                        toggleCheck,
+                      }}
+                      hidden={hideTests ? tests : noFiles}
+                      {...questionView}
+                      update={(query, page) => updateQuestions({ query, page })}
+                      {...{ files, select: sel, line, hover, setHover }}
+                      leave={() => {
+                        remember();
+                        showQuestions(false);
+                      }}
+                      go={(i, offset, sourceLine = 0) => {
+                        remember();
+                        pick(i);
+                        jump(sourceLine || -offset);
+                        mode(sourceLine > 0);
+                        repeatJump((n) => n + 1);
+                      }}
+                    />
+                  ) : behavior ? (
+                    <BehaviorGraph
+                      {...{ symbolScope, setSymbolScope }}
+                      files={files}
+                      links={allLinks}
+                      before={priorLinks}
+                      hidden={hideTests ? tests : noFiles}
+                      select={sel}
+                      line={line}
+                      hover={hover}
+                      setHover={setHover}
+                      leave={() => {
+                        remember();
+                        setBehavior(false);
+                      }}
+                      open={(i, l) => {
+                        open(i, l);
+                        repeatJump((n) => n + 1);
+                      }}
+                    />
+                  ) : overview ? (
+                    <Overview
+                      files={files}
+                      links={links}
+                      changes={changes}
+                      explore={(members, number, initial) => {
+                        open(initial);
+                        setCluster({ members, number });
+                        mapCluster(true);
+                        setOverview(false);
+                        setAll(false);
+                        rank(false);
+                        fold(new Map());
+                      }}
+                      done={done}
+                      choose={focusFile}
+                      local={focusFile}
+                      select={sel}
+                      hover={hover}
+                      setHover={setHover}
+                    />
+                  ) : current ? (
+                    <ClusterMap
+                      cluster={current}
+                      files={files}
+                      links={links}
+                      select={sel}
+                      hover={hover}
+                      setHover={setHover}
+                      choose={open}
+                      card={(i, z, show) => (
+                        <FileCard i={i} f={files[i]} zoom={z} open={show} />
+                      )}
+                      focus={focusFile}
+                      overview={() => {
+                        remember();
+                        setOverview(true);
+                      }}
+                    />
+                  ) : (
+                    <Graph
+                      returnCluster={
+                        cluster
+                          ? () => {
+                              remember();
+                              mapCluster(true);
 
-                            setAll(false);
-                          }
-                        : undefined
-                    }
-                    overview={() => {
-                      remember();
-                      setOverview(true);
-                    }}
-                    canOverview={!!changes.length}
-                    {...{
-                      files,
-                      links: focusLinks,
-                      ids,
-                      select: sel,
-                      open,
-                      depth,
-                      setDepth: (n: number) => {
-                        center(sel);
-                        changeDepth(n);
-                      },
-                      context,
-                      toggleContext: () => {
-                        center(sel);
-                        showContext(!context);
-                      },
-                      hover,
-                      setHover,
-                      focusOn: () => {
-                        center(sel);
-                        showContext(true);
-                      },
-                    }}
-                  />
-                )}
-              </ReactFlowProvider>
-            </CameraContext.Provider>
+                              setAll(false);
+                            }
+                          : undefined
+                      }
+                      overview={() => {
+                        remember();
+                        setOverview(true);
+                      }}
+                      canOverview={!!changes.length}
+                      {...{
+                        files,
+                        links: focusLinks,
+                        ids,
+                        select: sel,
+                        open,
+                        depth,
+                        setDepth: (n: number) => {
+                          center(sel);
+                          changeDepth(n);
+                        },
+                        context,
+                        toggleContext: () => {
+                          center(sel);
+                          showContext(!context);
+                        },
+                        hover,
+                        setHover,
+                        focusOn: () => {
+                          center(sel);
+                          showContext(true);
+                        },
+                      }}
+                    />
+                  )}
+                </ReactFlowProvider>
+              </CameraContext.Provider>
+            </LogicGuide>
           )}
           {!wide && <Divider side="right" />}
           <article className={wide ? "wide" : ""}>

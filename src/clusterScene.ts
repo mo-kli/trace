@@ -143,17 +143,31 @@ export function buildScene({
       else nodes.push(b);
     }
     blocks.forEach((b) => collect(b, true));
-    const { edges } = projection(nodes, routes);
+    function projectLinks(exclude?: string) {
+      const filtered = exclude
+        ? routes.flatMap((r) => {
+            const labels = r.labels
+              .filter((l) => !l.startsWith(exclude))
+              .map((l) => l.replace(/^[+−] /, ""));
+            return labels.length ? [{ ...r, labels }] : [];
+          })
+        : routes;
+      return projection(nodes, filtered).edges.map(
+        ({ a, b, count, label }) => ({
+          route: small?.graph.edge(String(a.hub), String(b.hub)),
+          a: ids.get(a)!,
+          b: ids.get(b)!,
+          count,
+          label,
+        }),
+      );
+    }
     return {
       level,
       nodes: nodes.map((n) => ids.get(n)!),
-      edges: edges.map(({ a, b, count, label }) => ({
-        route: small?.graph.edge(String(a.hub), String(b.hub)),
-        a: ids.get(a)!,
-        b: ids.get(b)!,
-        count,
-        label,
-      })),
+      edges: projectLinks(),
+      prior: behavior ? projectLinks("+ ") : undefined,
+      next: behavior ? projectLinks("− ") : undefined,
     };
   }
   return { layout, project };

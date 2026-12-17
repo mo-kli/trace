@@ -1,3 +1,4 @@
+import { Flag } from "./LogicGuide";
 import { useCamera } from "./camera";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { sceneZoom, windowBounds, sameBounds, intersects } from "./viewport";
@@ -21,6 +22,7 @@ export type Cluster = { members: number[]; number: number };
 type Props = {
   feature?: {
     behavior?: {
+      phase: string;
       proof: (
         a: number,
         b: number,
@@ -215,13 +217,19 @@ function Scene({
     const nodes = partition.nodes.map((id) => branches[id]);
     const owners = new Map<number, Branch>();
     for (const node of nodes) for (const id of node.files) owners.set(id, node);
-    const edges = partition.edges.map((e) => ({
+    const edges = (
+      (behavior?.phase === "Before"
+        ? partition.prior
+        : behavior?.phase === "After"
+          ? partition.next
+          : undefined) ?? partition.edges
+    ).map((e) => ({
       ...e,
       a: branches[e.a],
       b: branches[e.b],
     }));
     return { nodes, owners, edges };
-  }, [branches, partition]);
+  }, [branches, partition, behavior?.phase]);
   const [keyOpen, showKey] = useState(false);
 
   const active = owners.get(hover ?? (pinned ? select : -1));
@@ -487,6 +495,9 @@ function Scene({
                     onMouseLeave={() => pointer.hover(null)}
                     onClick={open}
                   >
+                    {!feature && group && (
+                      <Flag files={b.files.map((id) => files[id])} />
+                    )}
                     {behavior ? (
                       group ? (
                         behavior.summary(i, b.files, zoom * scale(b) < 0.49)

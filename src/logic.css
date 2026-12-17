@@ -1,0 +1,129 @@
+.guidedGraph {
+  min-width: 0;
+  min-height: 0;
+}
+.guidedGraph > section {
+  min-height: 0;
+}
+.logicGuide,
+.guideStep {
+  display: flex;
+  align-items: center;
+  font-size: 12px;
+  gap: 3px;
+}
+.logicGuide {
+  background: #172536;
+  border-bottom: 1px solid #384861;
+  padding: 6px;
+  min-height: 65px;
+}
+.logicGuide.collapsed {
+  min-height: 0;
+  justify-content: space-between;
+  padding: 1px 6px;
+}
+.logicGuide button {
+  gap: 4px;
+  padding: 5px;
+}
+.logicGuide .guideStart,
+.guideEdit strong {
+  color: #ffd184;
+}
+.guideEdit {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: 1fr;
+  text-align: left;
+}
+.guideEdit strong,
+.logicPair em,
+.logicPair i {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.logicPair {
+  min-width: 0;
+  display: block;
+  font: 12px/1.45 monospace;
+}
+.guideStep {
+  color: #b4c6de;
+  font-variant-numeric: tabular-nums;
+}
+.logicFlag {
+  position: absolute;
+  top: -12px;
+  left: -9px;
+  z-index: 3;
+  display: block;
+  background: #ffd184;
+  color: #1b2230;
+  border-radius: 20px;
+  box-shadow:
+    0 0 0 3px #142032,
+    0 0 15px #ffc66075;
+  font: bold 16px/26px system-ui;
+  min-width: 33px;
+  text-align: center;
+  cursor: pointer;
+}
+.islandTitle .logicFlag {
+  position: static;
+  font-size: 12px;
+  line-height: 20px;
+  box-shadow: none;
+}
+.branch .logicFlag {
+  font-size: 20px;
+  line-height: 32px;
+  min-width: 42px;
+}
+.behaviorCard .logicPair {
+  font-size: 11px;
+}
+.behaviorCard.contextNode {
+  opacity: 0.55;
+  background: #15202e;
+  border-style: dashed;
+}
+.branch:hover .contextNode,
+.branch.lit .contextNode,
+.branch.linked .contextNode {
+  opacity: 1;
+}
+
+.behaviorCard.hotNode {
+  box-shadow:
+    0 0 0 2px #ffc573,
+    0 0 25px #ffc57344;
+}
+.phaseTabs {
+  display: flex;
+  background: #101824;
+  border-radius: 6px;
+  gap: 2px;
+}
+.behaviorCard .logicSnippet {
+  padding: 1px 0;
+}
+.behaviorCard .logicPair {
+  display: block;
+  white-space: normal;
+}
+.behaviorCard.distant .logicPair {
+  display: none;
+}
+.behaviorCard.deltaNode {
+  border-left-width: 5px;
+  border-left-style: solid;
+}
+.branch .behaviorCard .logicFlag {
+  color: #172230;
+  font: bold 18px/30px system-ui;
+}

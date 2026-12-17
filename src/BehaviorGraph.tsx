@@ -1,3 +1,4 @@
+import { Flag, useGuide, best, Comparison, label } from "./LogicGuide";
 import { useEffect, useMemo, useState } from "react";
 import { ClusterMap } from "./ClusterMap";
 import { behavioralGraph, type Component } from "./behaviorGraph";
@@ -127,6 +128,45 @@ function Explore({
     [result, files, all, helpers],
   );
   const { nodes, byFile } = map;
+  const guide = useGuide();
+  const [phase, setPhase] = useState("Diff");
+  const [context, showContext] = useState(false);
+  const marks = useMemo(() => {
+    const byLine = new Map<string, number>();
+    nodes.forEach((n, i) =>
+      n.members.forEach((m) => {
+        if (m.current) byLine.set(n.file + "+" + m.current.line, i);
+        if (m.prior) byLine.set(n.file + "-" + m.prior.line, i);
+      }),
+    );
+    const hits = new Map<number, NonNullable<ReturnType<typeof best>>>();
+    const targets = new Map<object, number>();
+    for (const [file, items] of guide?.byFile ?? []) {
+      for (const mark of items) {
+        const e = mark.edit;
+        const id = byLine.get(
+          file + (e.start ? "+" + e.start : "-" + e.oldStart),
+        );
+        if (id === undefined) continue;
+        targets.set(e, id);
+        if (!hits.has(id)) hits.set(id, mark);
+      }
+    }
+    return { hits, targets };
+  }, [guide?.byFile, nodes]);
+  const request = guide?.request;
+  useEffect(() => {
+    const id = request && marks.targets.get(request.edit);
+    if (id !== undefined) {
+      locate({ id });
+      setPhase("Diff");
+    }
+  }, [request, marks]);
+  const present = (n: Component) =>
+    phase === "Diff" || n.delta !== (phase === "After" ? "Removed" : "Added");
+  const shown = (delta: string) =>
+    phase === "Diff" || delta !== (phase === "After" ? "Removed" : "Added");
+
   const candidates = byFile.get(select) ?? [];
   const selected =
     (line > 0
@@ -159,7 +199,16 @@ function Explore({
   );
   function choose(i: number, l?: number) {
     const n = nodes[i];
-    open(n.file, l ?? preferred(n).current?.line ?? 0);
+    const edit = marks.hits.get(i)?.edit;
+    open(
+      n.file,
+      l ??
+        (phase === "Before" && n.delta !== "Stable"
+          ? 0
+          : edit
+            ? (edit.current?.line ?? 0)
+            : (preferred(n).current?.line ?? 0)),
+    );
   }
   function reset() {
     highlight(null);
@@ -168,6 +217,26 @@ function Explore({
   }
   const tools = (
     <>
+      <div className="phaseTabs">
+        {["Before", "Diff", "After"].map((v) => (
+          <button
+            key={v}
+            className="mode"
+            aria-pressed={phase === v}
+            onClick={() => setPhase(v)}
+          >
+            {v}
+          </button>
+        ))}
+      </div>
+      <button
+        className="mode"
+        aria-pressed={context}
+        onClick={() => showContext(!context)}
+        title="Bring unchanged neighbors to full brightness"
+      >
+        Context
+      </button>
       <button
         className="mode"
         aria-pressed={all}
@@ -241,9 +310,12 @@ function Explore({
         shared: (i) => nodes[i].role === "Shared helper",
         tools,
         behavior: {
+          phase,
           jump,
           proof: (a, b) => {
-            const evidence = map.evidence.get(a + "-" + b);
+            const evidence = map.evidence
+              .get(a + "-" + b)
+              ?.filter((e) => shown(e.delta));
             if (!evidence?.length) return;
             const first = evidence[0];
             return {
@@ -258,15 +330,22 @@ function Explore({
                     " · " +
                     files[e.file].path +
                     " L" +
-                    e.line,
+                    (phase === "Before" ? e.baseLine : e.line),
                 )
                 .join("\n"),
               open: () =>
-                open(first.file, first.delta === "Removed" ? 0 : first.line),
+                open(
+                  first.file,
+                  phase === "Before" || first.delta === "Removed"
+                    ? 0
+                    : first.line,
+                ),
             };
           },
           summary: (hub, group, tiny) => {
-            const n = nodes[hub],
+            const top = best(group.map((i) => marks.hits.get(i)));
+            const focus = top && marks.targets.get(top.edit);
+            const n = nodes[focus ?? hub],
               changed = group.filter((i) => nodes[i].delta !== "Stable").length;
             const calls = group.filter(
               (i) => nodes[i].role === "Orchestrator",
@@ -277,6 +356,7 @@ function Explore({
                 style={{ borderTopColor: colors[n.role] ?? "#809dc4" }}
                 title={description(n) + "\n" + files[n.file].path}
               >
+                <Flag hit={top} />
                 <small>
                   {tiny
                     ? group.length + " · " + changed + " Δ"
@@ -332,23 +412,40 @@ function Explore({
       card={(i, z, show) => {
         const n = nodes[i],
           roleColor = colors[n.role] ?? "#9bb6d7";
+        const hit = marks.hits.get(i);
+        const edit =
+          request && marks.targets.get(request.edit) === i
+            ? request.edit
+            : hit?.edit;
         const members =
           z < 1.17
             ? []
             : n.members
-                .slice()
+                .filter((m) => shown(m.delta))
                 .sort(
                   (a, b) =>
                     Number(a.delta === "Stable") - Number(b.delta === "Stable"),
                 );
         return (
           <div
-            className={"behaviorCard " + (z < 0.85 ? "distant" : "")}
+            className={
+              "behaviorCard " +
+              (z < 0.85 ? "distant " : "") +
+              (n.delta === "Stable" && !context
+                ? "contextNode "
+                : "deltaNode ") +
+              (hit && hit.rank <= 3 ? "hotNode" : "")
+            }
             title={description(n) + "\n" + files[n.file].path}
-            style={{ borderTopColor: roleColor }}
+            style={{
+              borderTopColor: roleColor,
+              borderLeftColor: ink(n.delta),
+              opacity: present(n) ? undefined : 0.13,
+            }}
           >
+            <Flag hit={hit} />
             <small style={{ color: roleColor }}>
-              {n.role}
+              {edit?.kind === "Combine" ? "Aggregation" : n.role}
               <b style={{ color: ink(n.delta) }}>{n.delta}</b>
             </small>
             <strong>{n.name}</strong>
@@ -366,68 +463,118 @@ function Explore({
                     e.stopPropagation();
                 }}
               >
-                {n.removedLibraries.map((lib) => (
+                {edit && phase === "Diff" && edit.kind !== "Body" && (
                   <button
-                    key={"old" + lib}
-                    style={{ color: ink("Removed") }}
+                    className="logicSnippet"
                     onClick={(e) => {
                       e.stopPropagation();
-                      show(i, 0);
+                      guide?.go(edit);
                     }}
                   >
-                    − {lib}()
+                    <Comparison edit={edit} />
                   </button>
-                ))}
-                {[...n.libraries].map(([lib, l]) => (
-                  <button
-                    key={lib}
-                    style={{
-                      color: n.addedLibraries.includes(lib)
-                        ? ink("Added")
-                        : undefined,
-                    }}
-                    title={lib}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      show(i, n.delta === "Removed" ? 0 : l);
-                    }}
-                  >
-                    {n.addedLibraries.includes(lib) ? "+ " : "↗ "}
-                    {lib}()
-                  </button>
-                ))}
+                )}
+                {phase !== "After" &&
+                  n.removedLibraries.map((lib) => (
+                    <button
+                      key={"old" + lib}
+                      style={{ color: ink("Removed") }}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        show(i, 0);
+                      }}
+                    >
+                      − {lib}()
+                    </button>
+                  ))}
+                {[...n.libraries]
+                  .filter(
+                    ([lib]) =>
+                      phase !== "Before" || !n.addedLibraries.includes(lib),
+                  )
+                  .map(([lib, l]) => (
+                    <button
+                      key={lib}
+                      style={{
+                        color: n.addedLibraries.includes(lib)
+                          ? ink("Added")
+                          : undefined,
+                      }}
+                      title={lib}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        show(i, n.delta === "Removed" ? 0 : l);
+                      }}
+                    >
+                      {n.addedLibraries.includes(lib) ? "+ " : "↗ "}
+                      {lib}()
+                    </button>
+                  ))}
                 {members.map(({ prior, current, delta }, j) => (
-                  <button
-                    key={j}
-                    title={(current ?? prior)!.signature}
-                    style={{ color: ink(delta) }}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      show(i, current?.line ?? 0);
-                    }}
-                  >
-                    {delta === "Removed"
-                      ? "− "
-                      : delta === "Added"
-                        ? "+ "
-                        : delta === "Stable"
-                          ? ""
-                          : "~ "}
-                    {(current ?? prior)!.signature}
-                  </button>
+                  <div key={j}>
+                    {prior &&
+                      current &&
+                      delta === "Signature" &&
+                      phase === "Diff" && (
+                        <button
+                          style={{ color: ink("Removed") }}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            show(i, 0);
+                          }}
+                        >
+                          − {prior.signature}
+                        </button>
+                      )}
+                    <button
+                      key={j}
+                      title={(current ?? prior)!.signature}
+                      style={{ color: ink(delta) }}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        show(i, phase === "Before" ? 0 : (current?.line ?? 0));
+                      }}
+                    >
+                      {delta === "Removed"
+                        ? "− "
+                        : delta === "Added"
+                          ? "+ "
+                          : delta === "Stable"
+                            ? ""
+                            : "~ "}
+                      {
+                        (phase === "Before" ? prior : (current ?? prior))!
+                          .signature
+                      }
+                    </button>
+                  </div>
                 ))}
               </div>
             ) : (
               <>
-                <span>
-                  {n.libraries.size
-                    ? "↗ " + [...n.libraries.keys()].slice(0, 2).join(", ")
-                    : n.decisions
-                      ? n.decisions +
-                        (n.decisions === 1 ? " decision" : " decisions")
-                      : n.callers + " callers · " + n.degree + " targets"}
-                </span>
-                <small>{basename(files[n.file])}</small>
+                {edit && edit.kind !== "Body" && phase === "Diff" ? (
+                  <Comparison edit={edit} />
+                ) : (
+                  <span>
+                    {phase !== "Diff"
+                      ? ((phase === "Before"
+                          ? edit?.prior?.text
+                          : edit?.current?.text) ??
+                        (phase === "Before"
+                          ? n.members.find((m) => m.prior)?.prior?.signature
+                          : n.members.find((m) => m.current)?.current
+                              ?.signature))
+                      : n.libraries.size
+                        ? "↗ " + [...n.libraries.keys()].slice(0, 2).join(", ")
+                        : n.decisions
+                          ? n.decisions +
+                            (n.decisions === 1 ? " decision" : " decisions")
+                          : n.callers + " callers · " + n.degree + " targets"}
+                  </span>
+                )}
+                <small>
+                  {edit && z < 0.85 ? label(edit) : basename(files[n.file])}
+                </small>
               </>
             )}
           </div>

@@ -1,3 +1,4 @@
+import { Flag, useGuide, best } from "./LogicGuide";
 import { useCamera } from "./camera";
 import { createContext, useContext, useMemo, useEffect, useRef } from "react";
 import { useGraphHover } from "./useGraphHover";
@@ -168,9 +169,11 @@ function Island({
     explore,
   } = useContext(State)!;
   const active = hover ?? select;
-  const anchor = group.reduce((a, b) =>
-    links[b].length > links[a].length ? b : a,
-  );
+  const guide = useGuide();
+  const hit = best(group.map((i) => guide?.marks.get(files[i])));
+  const anchor =
+    hit?.edit.file ??
+    group.reduce((a, b) => (links[b].length > links[a].length ? b : a));
   const name = loose
     ? "Unlinked files"
     : basename(files[anchor]).replace(/\.[^.]+$/, "");
@@ -190,6 +193,7 @@ function Island({
         className="islandTitle"
         title={name + " · " + reviewed + " of " + group.length + " reviewed"}
       >
+        <Flag hit={hit} />
         <b>{loose ? name : k + 1 + " · " + name}</b>
         <span>
           {group.length} {group.length === 1 ? "file" : "files"}
