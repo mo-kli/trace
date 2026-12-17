@@ -42,6 +42,7 @@ struct Location {
     head: String,
     path: String,
     oid: String,
+    previous: Option<String>,
 }
 fn command(dir: &Store) -> Command {
     let mut c = dir.git();
@@ -148,6 +149,22 @@ impl Index {
         };
         index.scan(dir, "", Some(base), Some(head), 0, &topic_pattern())?;
         Ok(index)
+    }
+    pub fn steps(&self, i: usize, base: bool, ordinal: usize) -> Option<Value> {
+        let loc = self.locations.get(i)?;
+        let oid = if base {
+            loc.previous.as_ref()?
+        } else if self.files[i]["status"] == "Deleted" {
+            return None;
+        } else {
+            &loc.oid
+        };
+        let size = read(&loc.dir, &["cat-file", "-s", oid]).ok()?;
+        if size.trim().parse::<usize>().ok()? > 2_000_000 {
+            return None;
+        }
+        let code = read(&loc.dir, &["cat-file", "blob", oid]).ok()?;
+        Some(flow::diagram(&code, loc.path.ends_with(".py"), ordinal))
     }
     pub fn content(&self, i: usize) -> Value {
         let l = &self.locations[i];
@@ -313,6 +330,7 @@ impl Index {
                 base: base.into(),
                 head: head.into(),
                 oid: oid.clone(),
+                previous: old.get(path).cloned(),
             });
         }
         drop(batch.stdin.take());

@@ -109,3 +109,31 @@
 .routeRow div button:hover {
   border-color: var(--mint);
 }
+.flowPair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin: 4px 12px;
+  gap: 6px;
+}
+.flowPair button,
+.flowPair b {
+  padding: 10px 14px;
+  display: grid;
+  gap: 6px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  text-align: left;
+  background: #1a2535;
+  font-size: 13px;
+}
+.flowPair.edited button:first-child {
+  background: #402432;
+  border-left: 3px solid #ff8a96;
+}
+.flowPair.edited button:last-child {
+  background: #14372f;
+  border-left: 3px solid var(--mint);
+}
+.flowPair button:hover {
+  outline: 1px solid #8bbff0;
+}

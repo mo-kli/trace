@@ -35,6 +35,8 @@ cat > billing/card.py <<'PY'
 from billing.currency import normalize
 
 def charge(amount, currency):
+    if amount < 0:
+        raise ValueError("Negative payment")
     return str(amount) + normalize(currency)
 PY
 printf 'def normalize(currency):\n    return currency.upper()\n' > billing/currency.py

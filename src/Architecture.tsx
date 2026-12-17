@@ -123,7 +123,15 @@ export function Architecture({
       >
         <header>
           Architecture{" "}
-          {["Map", "Matrix", "Treemap", "UML", "Impact", "Links"].map((v) => (
+          {[
+            "Map",
+            "Matrix",
+            "Treemap",
+            "UML",
+            "Impact",
+            "Behavior",
+            "Links",
+          ].map((v) => (
             <button
               key={v}
               aria-pressed={view === v}
@@ -135,7 +143,7 @@ export function Architecture({
           <div className="grow" />
           <button onClick={() => ref.current?.close()}>Close</button>
         </header>
-        {show && ["UML", "Impact"].includes(view) ? (
+        {show && ["UML", "Impact", "Behavior"].includes(view) ? (
           <Detail
             {...{ view, files, links, before, hidden, focus, point }}
             open={(i, l) => {

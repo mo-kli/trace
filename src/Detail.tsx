@@ -1,3 +1,4 @@
+import { Behavior } from "./Behavior";
 import { useMemo, useState } from "react";
 import { membersOf, propagation } from "./components";
 import { basename, type FileInfo, type Sym } from "./model";
@@ -69,7 +70,13 @@ export function Detail(props: DetailProps) {
                 {f.stats ? "Open diff" : "Open source"} ↗
               </button>
             </div>
-            {view === "UML" ? <Uml {...props} /> : <Routes {...props} />}
+            {view === "Behavior" ? (
+              <Behavior {...props} />
+            ) : view === "UML" ? (
+              <Uml {...props} />
+            ) : (
+              <Routes {...props} />
+            )}
           </>
         ) : (
           <p>Select a file to inspect.</p>

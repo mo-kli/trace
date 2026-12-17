@@ -266,6 +266,18 @@ fn main() {
                 let index = &review.index;
                 let path = path.strip_prefix(&format!("/r/{session}")).unwrap_or(path);
                 match path {
+                    url if url.starts_with("/steps/") => {
+                        let value = url[7..].split_once('/').and_then(|(side, rest)| {
+                            let (i, k) = rest.split_once('/')?;
+                            let base = match side {
+                                "base" => true,
+                                "head" => false,
+                                _ => return None,
+                            };
+                            index.steps(i.parse().ok()?, base, k.parse().ok()?)
+                        });
+                        ("application/json", value.unwrap_or(Value::Null).to_string())
+                    }
                     url if url.starts_with("/flow/") => {
                         let Some((i, k)) = url[6..]
                             .split_once('/')
