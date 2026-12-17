@@ -1,0 +1,95 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { recover } from "../src/recovery.ts";
+const fn = (name, bodyId = "a") => ({
+  name,
+  kind: "Function",
+  line: 2,
+  signature: name + "()",
+  bodyId,
+});
+const file = (name, calls = []) => ({
+  path: name + ".py",
+  status: "Unchanged",
+  symbols: [fn(name)],
+  calls,
+});
+function analyze(files, imports = [], hidden = new Set()) {
+  const links = files.map(() => []);
+  for (const [from, to] of imports)
+    links[from].push({ from, to, label: "imports" });
+  return recover({ files, links, before: links, hidden });
+}
+test("a changed coordinator redirects a nested result and retains context", () => {
+  const main = file("run", [
+    ["save", 0, 3],
+    ["plan", 0, 3, "plan", "save"],
+  ]);
+  Object.assign(main, {
+    status: "Modified",
+    before: [fn("run", "old")],
+    prior: { calls: [["plan", 0, 3]] },
+  });
+  const files = [main, file("save"), file("plan"), file("config")];
+  const result = analyze(files, [
+    [0, 1],
+    [0, 2],
+    [0, 3],
+  ]);
+  assert.equal(result.edges.length, 3);
+  assert.equal(
+    result.edges.find((e) => e.kind === "passes result").delta,
+    "Added",
+  );
+  assert.equal(result.nodes[0].role, "Orchestrator");
+  assert.equal(result.nodes[0].members[0].delta, "Body");
+  assert.equal(
+    analyze(
+      files,
+      [
+        [0, 1],
+        [0, 2],
+      ],
+      new Set([1]),
+    ).edges.length,
+    1,
+  );
+});
+test("class members aggregate and unresolved receivers do not create links", () => {
+  const f = file("robot", [
+    ["move", 1, 5, "other.move"],
+    ["go", 1, 6],
+    ["log", 1, 7, "self.log"],
+  ]);
+  f.symbols = [
+    { name: "Robot", kind: "Class", line: 1, end: 8, signature: "class Robot" },
+    fn("start"),
+    fn("log"),
+    { ...fn("go"), line: 9 },
+  ];
+  const result = analyze([f, file("move")], [[0, 1]]);
+  assert.equal(result.nodes[0].members.length, 3);
+  assert.deepEqual(
+    result.edges.map((e) => e.target),
+    ["go"],
+  );
+});
+test("ambiguous imports are omitted and removed calls preserve base source", () => {
+  const f = file("start");
+  Object.assign(f, {
+    status: "Modified",
+    before: f.symbols,
+    prior: { calls: [["go", 0, 7]] },
+  });
+  const files = [f, file("go"), file("go")];
+  assert.equal(
+    analyze(files, [
+      [0, 1],
+      [0, 2],
+    ]).edges.length,
+    0,
+  );
+  const [edge] = analyze(files, [[0, 1]]).edges;
+  assert.equal(edge.delta, "Removed");
+  assert.equal(edge.baseLine, 7);
+});

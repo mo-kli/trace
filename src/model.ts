@@ -5,6 +5,7 @@ export type Sym = {
   line: number;
   end?: number;
   signature: string;
+  bodyId?: string;
 };
 export type FileInfo = {
   path: string;
@@ -17,7 +18,7 @@ export type FileInfo = {
   imports?: string[];
   accesses?: [string, number][];
   signals?: string[];
-  calls: [string, number | null, number][];
+  calls: [string, number | null, number, string?, string?][];
   topics: [string, string, string, number][];
 };
 export type Review = {
