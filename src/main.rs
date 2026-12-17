@@ -11,6 +11,7 @@ use std::{
 use tiny_http::{Header, Response, Server};
 use tree_sitter::{Node, Parser};
 mod flow;
+mod logic;
 mod picker;
 mod repository;
 mod signals;
@@ -64,6 +65,7 @@ fn walk(
     imports: &mut Vec<String>,
     accesses: &mut Vec<Value>,
     aliases: &mut Vec<(String, String)>,
+    collect_logic: bool,
 ) {
     if depth > 256 {
         return;
@@ -182,6 +184,12 @@ fn walk(
                 out.push(json!({"name":&s[name.byte_range()],"line":n.start_position().row+1,"end":n.end_position().row+1,"signature":sig.trim(),"kind":if n.kind()=="function_definition"{"Function"}else{"Class"}}));
                 if n.kind() == "function_definition" {
                     if let Some(body) = n.child_by_field_name("body") {
+                        if collect_logic {
+                            let sites = logic::sites(body, s);
+                            if !sites.is_empty() {
+                                out.last_mut().unwrap()["logic"] = json!(sites);
+                            }
+                        }
                         let mut hash = DefaultHasher::new();
                         hash.write(&s.as_bytes()[body.byte_range()]);
                         out.last_mut().unwrap()["bodyId"] = json!(format!("{:x}", hash.finish()));
@@ -253,14 +261,15 @@ fn walk(
             imports,
             accesses,
             aliases,
+            collect_logic,
         )
     }
 }
 #[cfg(test)]
 fn analyze(path: &str, s: &str, ros: &Regex) -> Value {
-    analyze_blob(path, s, ros, false)
+    analyze_blob(path, s, ros, false, true)
 }
-fn analyze_blob(path: &str, s: &str, ros: &Regex, compare: bool) -> Value {
+fn analyze_blob(path: &str, s: &str, ros: &Regex, compare: bool, collect_logic: bool) -> Value {
     let mut digest = Value::Null;
     let mut symbols = vec![];
     let mut calls = vec![];
@@ -301,6 +310,7 @@ fn analyze_blob(path: &str, s: &str, ros: &Regex, compare: bool) -> Value {
                 &mut imports,
                 &mut accesses,
                 &mut aliases,
+                collect_logic,
             )
         }
     }
@@ -501,6 +511,17 @@ mod tests {
                 v["symbols"][0]["bindings"][0],
                 json!(["planner", "Planner"])
             );
+        }
+    }
+    #[test]
+    fn logic_sites() {
+        for (file,code) in [("a.py","def f():\n a=plan()\n b=cost()\n if a > b:\n  return a\n return merge(left(),right())"),("a.cpp","int f(){auto a=plan();auto b=cost();if(a>b){return a;}return merge(left(),right());}")]{
+            let v=analyze(file,code,&topic_pattern());
+            let sites=&v["symbols"][0]["logic"];
+            assert_eq!(sites[0]["kind"],"Decision");
+            assert_eq!(sites[0]["inputs"],json!(["plan","cost"]));
+            assert_eq!(sites[2]["kind"],"Combine");
+            assert_eq!(sites[2]["inputs"],json!(["left","right"]));
         }
     }
     #[test]

@@ -6,6 +6,12 @@ export type Sym = {
   end?: number;
   signature: string;
   decisions?: number;
+  logic?: {
+    kind: "Decision" | "Combine" | "Output";
+    line: number;
+    text: string;
+    inputs: string[];
+  }[];
   bodyId?: string;
   bindings?: [string, string][];
 };

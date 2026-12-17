@@ -278,6 +278,7 @@ impl Index {
                         old.contains_key(path)
                             && new.contains_key(path)
                             && stats.contains_key(path),
+                        stats.contains_key(path),
                     );
                     let digest = info.as_object_mut().unwrap().remove("digest").unwrap();
                     if id == oid {
