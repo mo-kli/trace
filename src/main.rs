@@ -1,4 +1,5 @@
 use regex::Regex;
+use std::hash::{DefaultHasher, Hasher};
 use serde_json::{json, Value};
 use std::{
     collections::{BTreeMap, HashMap},
@@ -86,6 +87,13 @@ fn walk(
                     caller = Some(out.len())
                 }
                 out.push(json!({"name":&s[name.byte_range()],"line":n.start_position().row+1,"end":n.end_position().row+1,"signature":sig.trim(),"kind":if n.kind()=="function_definition"{"Function"}else{"Class"}}));
+                if n.kind() == "function_definition" {
+                    if let Some(body) = n.child_by_field_name("body") {
+                        let mut hash = DefaultHasher::new();
+                        hash.write(&s.as_bytes()[body.byte_range()]);
+                        out.last_mut().unwrap()["bodyId"] = json!(format!("{:x}", hash.finish()));
+                    }
+                }
             }
         }
         "call" | "call_expression" => {
@@ -111,7 +119,23 @@ fn walk(
                     }
                 }
                 if !key.is_empty() && key.len() < 256 {
-                    calls.push(json!([key, caller, n.start_position().row + 1]));
+                    let mut call = json!([key, caller, n.start_position().row + 1]);
+                    let target = &s[f.byte_range()];
+                    // A direct argument such as save(plan(x)) carries a value between calls.
+                    let outer = n.parent()
+                        .filter(|a| a.kind() == "argument_list")
+                        .and_then(|a| a.parent())
+                        .filter(|a| matches!(a.kind(), "call" | "call_expression"))
+                        .and_then(|a| a.child_by_field_name("function"))
+                        .map(|a| &s[a.byte_range()])
+                        .filter(|t| t.len() < 256);
+                    if target != key || outer.is_some() {
+                        call.as_array_mut().unwrap().push(json!(if target.len() < 256 {target} else {"?"}));
+                        if let Some(name) = outer {
+                            call.as_array_mut().unwrap().push(json!(name));
+                        }
+                    }
+                    calls.push(call);
                 }
             }
         }
@@ -351,6 +375,18 @@ mod tests {
         );
         assert_eq!(v["calls"][0], json!(["transform", 0, 2]));
         assert_eq!(v["symbols"][0]["signature"], "def run(x):");
+    }
+    #[test]
+    fn nested_calls() {
+        for (file, code) in [
+            ("a.py", "def run():\n    store(self.plan())"),
+            ("a.cpp", "void run(){store(this->plan());}"),
+        ] {
+            let v = analyze(file, code, &topic_pattern());
+            assert_eq!(v["calls"][1][4], "store");
+            assert!(v["calls"][1][3].as_str().unwrap().ends_with("plan"));
+            assert!(v["symbols"][0]["bodyId"].is_string());
+        }
     }
     #[test]
     fn messages() {
