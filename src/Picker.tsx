@@ -35,10 +35,13 @@ type Folders = {
   total: number;
   rows: { name: string; path: string; repo: boolean }[];
 };
-type Stats = {
-  count: number;
-  plus: number;
-  minus: number;
+type Counts = { count: number; plus: number; minus: number };
+type Stats = Counts & {
+  partial?: boolean;
+  breakdown?: ({ path: string } & (
+    ({ available: true } & Counts) | { available: false }
+  ))[];
+
   paths: string[];
   error?: string;
 };
@@ -525,6 +528,7 @@ function Chooser({ review, close }: { review?: Review; close?: () => void }) {
                         "Unavailable"
                       ) : (
                         <>
+                          {s.partial && "Partial · "}
                           {s.count} {s.count === 1 ? "file" : "files"}　
                           <em>+{s.plus}</em> <i>−{s.minus}</i>
                         </>
@@ -580,6 +584,32 @@ function Chooser({ review, close }: { review?: Review; close?: () => void }) {
                       <em style={{ flex: info.plus }} />
                       <i style={{ flex: info.minus }} />
                     </div>
+                    {info.partial && (
+                      <p className="partialPreview">
+                        Partial total. Some pinned commits are unavailable
+                        locally.
+                      </p>
+                    )}
+                    {info.breakdown && info.breakdown.length > 1 && (
+                      <div className="repoTotals">
+                        <small>Direct changes by repository</small>
+                        {info.breakdown.map((r) => (
+                          <div key={r.path}>
+                            <span>{r.path || "Root"}</span>
+                            {r.available ? (
+                              <code>
+                                {r.count} {r.count === 1 ? "file" : "files"}　
+                                <em>+{r.plus}</em> <i>−{r.minus}</i>
+                              </code>
+                            ) : (
+                              <small className="partialPreview">
+                                Unavailable
+                              </small>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    )}
                     {info.paths.map((name) => (
                       <div className="previewPath" key={name} title={name}>
                         {name}
@@ -620,7 +650,8 @@ function Chooser({ review, close }: { review?: Review; close?: () => void }) {
         <div className="grow" />
         <small>
           {selected && !selected.error
-            ? selected.count +
+            ? (selected.partial ? "Partial · " : "") +
+              selected.count +
               (selected.count === 1 ? " changed file" : " changed files")
             : ""}
         </small>

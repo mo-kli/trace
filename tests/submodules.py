@@ -45,6 +45,14 @@ def review(repo, revisions):
             process.terminate()
 
 
+def preview(url, root, base, head):
+    data = dict(op="preview", root=str(root), baseRoot=str(root), base=base, head=head)
+    req = urllib.request.Request(url + "/picker", json.dumps(data).encode(),
+                                 headers={"Origin": url, "X-Trace": "picker"})
+    with urllib.request.urlopen(req, timeout=5) as response:
+        return json.load(response)
+
+
 def test(root):
     git(root, "init", "-q")
     (root / "app.py").write_text("def run():\n    return compute()\n")
@@ -71,6 +79,12 @@ def test(root):
     (sub / "math.py").write_text("dirty worktree\n")
     path = "vendor/robot kit/"
     with review(root, base+"..."+head) as (mods, files, url):
+        stats = preview(url, root, base, head)
+        assert not stats["partial"]
+        assert (stats["count"], stats["plus"], stats["minus"]) == (2, 2, 2)
+        assert stats["paths"] == [path+"math.py", path+"msgs/Pose.msg"]
+        assert [(r["path"], r["count"]) for r in stats["breakdown"]] == [
+            ("", 0), (path[:-1], 1), (path+"msgs", 1)]
         assert mods[path[:-1]]["base"] == pin
         assert mods[path+"msgs"]["available"]
         assert files[path+"math.py"]["source"].endswith("return 2\n")
@@ -96,15 +110,27 @@ def test(root):
                 page.get_by_label("Show unchanged neighbors").click()
                 page.locator(".card").filter(has_text="app").click()
                 page.locator(".code").get_by_text("run").wait_for()
+                page.get_by_title("Choose repository and revisions").click()
+                page.locator(".repoTotals").get_by_text(path+"msgs", exact=True).wait_for()
+                assert "2 files" in page.locator(".peek strong").inner_text()
                 browser.close()
     assert (sub / "math.py").read_text() == "dirty worktree\n"
     git(root, "submodule", "deinit", "-f", "--all")
     for rev, status in [(start+".."+head,"Added"), (head+".."+start,"Deleted"),
                         (base+".."+head,"Modified"), (head+".."+head,"Unchanged")]:
-        with review(root, rev) as (_, files, _):
+        with review(root, rev) as (_, files, url):
+            stats = preview(url, root, *rev.split(".."))
+            changed = [f["stats"] for f in files.values() if f["stats"]]
+            assert not stats["partial"]
+            assert stats["count"] == len(changed)
+            assert stats["plus"] == sum(int(a) for a,b in changed)
+            assert stats["minus"] == sum(int(b) for a,b in changed)
             assert files[path+"msgs/Pose.msg"]["status"] == status
     (root / ".git/modules").rename(root / ".git/offline")
-    with review(root, base+".."+head) as (mods, files, _):
+    with review(root, base+".."+head) as (mods, files, url):
+        stats = preview(url, root, base, head)
+        assert stats["partial"] and stats["count"] == 0
+        assert stats["breakdown"][-1] == {"path": path[:-1], "available": False}
         assert not mods[path[:-1]]["available"]
         assert "app.py" in files
 

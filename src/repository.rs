@@ -139,6 +139,154 @@ fn candidates(dir: &Store, full: &str, names: &[&str]) -> Vec<PathBuf> {
     }
     dirs
 }
+fn substores(
+    dir: &Store,
+    full: &str,
+    path: &str,
+    before: &HashMap<String, String>,
+    after: &HashMap<String, String>,
+) -> Vec<Store> {
+    candidates(
+        dir,
+        full,
+        &[
+            after.get(path).map_or(path, String::as_str),
+            before.get(path).map_or(path, String::as_str),
+            path,
+        ],
+    )
+    .into_iter()
+    .map(|sub| {
+        let alt = dir.other.as_ref().and_then(|d| {
+            [before.get(path).map_or(path, String::as_str), path]
+                .into_iter()
+                .filter(|n| safe(n))
+                .map(|n| d.join("modules").join(n))
+                .find(|p| p.is_dir())
+        });
+        Store {
+            root: dir.root.clone(),
+            dir: sub,
+            other: alt,
+        }
+    })
+    .collect()
+}
+fn empty_tree(dir: &Store, a: Option<&str>, b: Option<&str>) -> Result<String, String> {
+    let empty = if a.is_none() || b.is_none() {
+        read(dir, &["hash-object", "-t", "tree", "--stdin"])?
+            .trim()
+            .to_owned()
+    } else {
+        String::new()
+    };
+    Ok(empty)
+}
+#[derive(Default)]
+struct Totals {
+    count: usize,
+    plus: u64,
+    minus: u64,
+    paths: Vec<String>,
+    rows: Vec<Value>,
+    partial: bool,
+}
+pub fn preview(dir: &Store, a: &str, b: &str) -> Result<Value, String> {
+    let mut t = Totals::default();
+    t.visit(dir, "", Some(a), Some(b), 0)?;
+    Ok(
+        json!({"base":a,"head":b,"count":t.count,"plus":t.plus,"minus":t.minus,"paths":t.paths,"breakdown":t.rows,"partial":t.partial}),
+    )
+}
+impl Totals {
+    // One Git diff per changed repository. Never walk unchanged trees or parse source.
+    fn visit(
+        &mut self,
+        dir: &Store,
+        prefix: &str,
+        a: Option<&str>,
+        b: Option<&str>,
+        depth: usize,
+    ) -> Result<(), String> {
+        if depth > 32 {
+            return Err("Submodule nesting limit reached".into());
+        }
+        let empty = empty_tree(dir, a, b)?;
+        let base = a.unwrap_or(&empty);
+        let head = b.unwrap_or(&empty);
+        let output = read(
+            dir,
+            &[
+                "diff",
+                "--no-ext-diff",
+                "--no-textconv",
+                "--no-renames",
+                "--ignore-submodules=none",
+                "--raw",
+                "--no-abbrev",
+                "--numstat",
+                "-z",
+                base,
+                head,
+                "--",
+            ],
+        )?;
+        let mut rows = output.split_terminator('\0').peekable();
+        let mut links = BTreeMap::new();
+        while rows.peek().is_some_and(|s| s.starts_with(':')) {
+            let mut fields = rows.next().unwrap()[1..].split_whitespace();
+            let old = fields.next() == Some("160000");
+            let new = fields.next() == Some("160000");
+            let path = rows.next().ok_or("Missing Git path")?;
+            if old || new {
+                links.insert(
+                    path,
+                    (fields.next().filter(|_| old), fields.next().filter(|_| new)),
+                );
+            }
+        }
+        let (mut count, mut plus, mut minus) = (0, 0u64, 0u64);
+        for row in rows {
+            let mut parts = row.splitn(3, '\t');
+            let add = parts.next().unwrap_or("");
+            let del = parts.next().unwrap_or("");
+            let path = parts.next().ok_or("Invalid Git numstat")?;
+            if links.contains_key(path) {
+                continue;
+            }
+            count += 1;
+            plus += add.parse::<u64>().unwrap_or_default();
+            minus += del.parse::<u64>().unwrap_or_default();
+            if self.paths.len() < 6 {
+                self.paths.push(format!("{prefix}{path}"))
+            }
+        }
+        self.count += count;
+        self.plus += plus;
+        self.minus += minus;
+        self.rows.push(json!({"path":prefix.trim_end_matches('/'),"count":count,"plus":plus,"minus":minus,"available":true}));
+        if links.is_empty() {
+            return Ok(());
+        }
+        let before = names(dir, base);
+        let after = names(dir, head);
+        for (path, (from, to)) in links {
+            let full = format!("{prefix}{path}");
+            if !substores(dir, &full, path, &before, &after)
+                .into_iter()
+                .any(|s| {
+                    self.visit(&s, &format!("{full}/"), from, to, depth + 1)
+                        .is_ok()
+                })
+            {
+                self.partial = true;
+                self.rows.push(json!({"path":full,"available":false}));
+            }
+        }
+        Ok(())
+    }
+}
+
 impl Index {
     pub fn build(dir: &Store, base: &str, head: &str) -> Result<Self, String> {
         let mut index = Self {
@@ -193,13 +341,7 @@ impl Index {
         if depth > 32 {
             return Err("Submodule nesting limit reached".into());
         }
-        let empty = if a.is_none() || b.is_none() {
-            read(dir, &["hash-object", "-t", "tree", "--stdin"])?
-                .trim()
-                .to_owned()
-        } else {
-            String::new()
-        };
+        let empty = empty_tree(dir, a, b)?;
         let base = a.unwrap_or(&empty);
         let head = b.unwrap_or(&empty);
         let left = tree(dir, base)?;
@@ -220,6 +362,7 @@ impl Index {
                 "--no-ext-diff",
                 "--no-textconv",
                 "--no-renames",
+                "--ignore-submodules=none",
                 "--numstat",
                 "-z",
                 &base,
@@ -333,27 +476,7 @@ impl Index {
             let from = left.links.get(path).map(String::as_str);
             let to = right.links.get(path).map(String::as_str);
             let mut available = false;
-            for sub in candidates(
-                dir,
-                &full,
-                &[
-                    after.get(path).unwrap_or(path),
-                    before.get(path).unwrap_or(path),
-                    path,
-                ],
-            ) {
-                let alt = dir.other.as_ref().and_then(|d| {
-                    [before.get(path).unwrap_or(path), path]
-                        .into_iter()
-                        .filter(|n| safe(n))
-                        .map(|n| d.join("modules").join(n))
-                        .find(|p| p.is_dir())
-                });
-                let sub = Store {
-                    root: dir.root.clone(),
-                    dir: sub,
-                    other: alt,
-                };
+            for sub in substores(dir, &full, path, &before, &after) {
                 if self
                     .scan(&sub, &format!("{full}/"), from, to, depth + 1, ros)
                     .is_ok()

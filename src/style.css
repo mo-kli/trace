@@ -1700,3 +1700,7 @@ dialog.studio{width:min(1120px,96vw);height:min(850px,90vh);padding:0;overflow:h
 .diffMeter em{background:var(--mint)}.diffMeter i{background:#ff8997}
 .previewPath{padding:6px 0;font:12px monospace;color:#c3d4e8}
 @media(max-width:760px){.pickBody{grid-template-columns:1fr}.picker .sides{gap:24px;padding:10px}.sides code{display:none}.pickBody .peek{max-height:180px}}
+.repoTotals{margin:16px 0}
+.repoTotals>div{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;border-bottom:var(--border);padding:8px 0;font-size:13px}
+.repoTotals code{margin-left:auto;font-size:12px;white-space:nowrap}
+.peek .partialPreview{color:#ffd184}

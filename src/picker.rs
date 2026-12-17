@@ -121,40 +121,7 @@ pub fn request(p: &Value) -> Result<Value> {
     }
     if op == "preview" {
         let (repo, a, b) = pair(p)?;
-        let stats = run(
-            &mut repo.git(),
-            &[
-                "diff",
-                "--no-ext-diff",
-                "--no-textconv",
-                "--no-renames",
-                "--numstat",
-                "-z",
-                &a,
-                &b,
-                "--",
-            ],
-        )?;
-        let (mut count, mut plus, mut minus) = (0, 0u64, 0u64);
-        let mut paths = Vec::new();
-        for row in stats.split_terminator('\0') {
-            let mut parts = row.splitn(3, '\t');
-            count += 1;
-            plus += parts
-                .next()
-                .and_then(|x| x.parse::<u64>().ok())
-                .unwrap_or(0);
-            minus += parts
-                .next()
-                .and_then(|x| x.parse::<u64>().ok())
-                .unwrap_or(0);
-            if count <= 6 {
-                paths.push(parts.next().unwrap_or(""))
-            }
-        }
-        return Ok(
-            json!({"count":count,"plus":plus,"minus":minus,"paths":paths,"base":a,"head":b}),
-        );
+        return repository::preview(&repo, &a, &b);
     }
     let repo = root(path)?;
     if op == "root" {
