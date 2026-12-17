@@ -137,3 +137,60 @@
 .flowPair button:hover {
   outline: 1px solid #8bbff0;
 }
+.sliceCard {
+  border: var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+  margin: 12px;
+  background: #141e2c;
+}
+.sliceCard > div {
+  border-left: 2px solid #537d98;
+  margin: 10px 20px;
+  padding-left: 10px;
+}
+.sliceUnit {
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 13px;
+  width: 100%;
+  text-align: left;
+  padding: 12px;
+  gap: 6px;
+  overflow-wrap: anywhere;
+}
+.sliceCard > .sliceUnit {
+  background: #1b2c41;
+}
+.sliceUnit small,
+.sliceUnit code {
+  width: 100%;
+}
+.sliceUnit code {
+  color: #c1d6e8;
+}
+.sliceUnit b {
+  color: #ffc476;
+}
+.sliceCard .sliceUnit:hover {
+  box-shadow: inset 0 0 0 1px var(--mint);
+}
+.detailBody section,
+.detailBody article {
+  display: block;
+  width: auto;
+  height: auto;
+}
+.detailBody aside {
+  position: static;
+  width: auto;
+  height: auto;
+  min-width: 0;
+}
+.detailBody aside button {
+  flex-shrink: 0;
+}
+.sliceCard > div {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(290px, 100%), 1fr));
+}

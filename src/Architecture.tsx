@@ -130,6 +130,7 @@ export function Architecture({
             "UML",
             "Impact",
             "Behavior",
+            "Slices",
             "Links",
           ].map((v) => (
             <button
@@ -143,7 +144,7 @@ export function Architecture({
           <div className="grow" />
           <button onClick={() => ref.current?.close()}>Close</button>
         </header>
-        {show && ["UML", "Impact", "Behavior"].includes(view) ? (
+        {show && ["UML", "Impact", "Behavior", "Slices"].includes(view) ? (
           <Detail
             {...{ view, files, links, before, hidden, focus, point }}
             open={(i, l) => {

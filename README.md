@@ -38,10 +38,16 @@ Click an initialized submodule in the side pane to browse its own refs and use P
 
 ## Try the architecture prototypes
 
-Open **Architecture** on a comparison. Both views use indexed declarations and inferred relationships touching changed files. Directory boundaries approximate components. Wide directories fold into alphabetical ranges of siblings. Select **Explore** to drill down and use the breadcrumb to return. Each level shows connections within that scope.
+Open **Architecture** on a comparison. The overview views use indexed declarations and inferred relationships touching changed files. Directory boundaries approximate components. Wide directories fold into alphabetical ranges of siblings. Select **Explore** to drill down and use the breadcrumb to return. Each level shows connections within that scope.
 
 - **Map** draws up to 16 areas and prioritizes the 24 pairs with the most changed links. The inspector includes lower-ranked pairs. A selected pair can also appear on the map.
 - **Matrix** shows every directed pair at the current level. Read across a row for outgoing relationships. Diagonal cells represent links within one area. Select a populated cell to inspect evidence or a row name to see changed declarations.
+- **Before / Diff / After** on Map and Matrix switch the link set. The layout and card change totals stay fixed across revisions.
+- **Treemap** sizes tiles by the square root of changed lines plus one, keeping small changes visible. Scroll up or double-click to move from areas through files to UML. Scroll down within the treemap to back out. This is stepped semantic zoom.
+- **UML** groups indexed definitions by class or module and compares signatures. Choose a declaration to open source. Pairing uses name, enclosing class and occurrence, so reordered overloads or renames may look like replacements. C++ declarations without bodies and inheritance links have limited coverage.
+- **Impact** traces one shortest incoming or outgoing path per reachable file up to four hops. Switch revisions to inspect former consumers. Reachability alone cannot establish breakage.
+- **Behavior** aligns Python and C++ control-flow steps in source order using Tree-sitter. Compare guards, returns and branch destinations. Each chart is limited to 200 steps and each blob to 2 MB. Statement text is truncated at 240 characters. Alignment is approximate and nested compound statements can obscure changes.
+- **Slices** proposes overlapping edits around a selected file. A worker examines up to 12 changed direct neighbors per batch. Call links receive extra weight. Shared counts and symbol resolution are local to the batch. A unique name in a batch can still refer to unrelated code elsewhere.
 - **Links** retains the searchable before, changes and after lists with repository-wide scope available.
 
 Signed link counts show added and removed relationships. Unsigned counts show unchanged relationships. An import and a call can count separately. File totals count lines. Click a file for its diff or a current declaration for its source. Unchanged neighbors can reveal stale callers. Static inference can miss runtime wiring and symbol coverage depends on the language.
@@ -54,7 +60,7 @@ demo=$(./architecture-demo.sh)
 (cd "$demo" && "$trace_bin" review main...HEAD)
 ```
 
-Look at the outgoing links from **orders** to see where receipt handling moved. Select **billing** and compare the two signatures for `charge`. The unchanged **reporting** caller still passes one argument.
+Look at the outgoing links from **orders** to see where receipt handling moved. Select **billing** and compare the two signatures for `charge`. The unchanged **reporting** caller still passes one argument. Select **card.py** in UML, then switch to Impact to find **renewals.py**. Behavior shows the new guard for negative payments. Slices connects the edited checkout and currency conversion functions to the payment change.
 
 ## Other review tools
 

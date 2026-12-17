@@ -1,3 +1,4 @@
+import { Slices } from "./Slices";
 import { Behavior } from "./Behavior";
 import { useMemo, useState } from "react";
 import { membersOf, propagation } from "./components";
@@ -67,10 +68,12 @@ export function Detail(props: DetailProps) {
             <div className="detailTitle">
               <strong>{f.path}</strong>
               <button onClick={() => open(focus)}>
-                {f.stats ? "Open diff" : "Open source"} ↗
+                {f.stats ? "Open diff" : "Open source"} →
               </button>
             </div>
-            {view === "Behavior" ? (
+            {view === "Slices" ? (
+              <Slices {...props} />
+            ) : view === "Behavior" ? (
               <Behavior {...props} />
             ) : view === "UML" ? (
               <Uml {...props} />
@@ -106,7 +109,7 @@ function Uml({ files, focus, open }: DetailProps) {
           Changed signatures only
         </button>
         <small>
-          {all.filter((m) => m.changed).length} edits · {all.length}{" "}
+          {all.filter((m) => m.changed).length} signature edits · {all.length}{" "}
           declarations
         </small>
       </div>
@@ -215,7 +218,7 @@ function Routes({
             );
           })}
           <button onClick={() => open(id)}>
-            {files[id].stats ? "Diff" : "Source"} ↗
+            {files[id].stats ? "Diff" : "Source"} →
           </button>
         </div>
       ))}

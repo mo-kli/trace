@@ -206,3 +206,29 @@ export function propagation(
   }
   return paths.slice(1);
 }
+
+// Restrict patch analysis to one hop. Prefer calls and corroborated links.
+export function sliceScope(
+  files: FileInfo[],
+  before: Link[][],
+  after: Link[][],
+  hidden: Set<number>,
+  focus: number,
+) {
+  const weights = new Map<number, number>();
+  if (files[focus].stats) weights.set(focus, Infinity);
+  for (const graph of [before, after])
+    for (const e of graph[focus]) {
+      const id = e.from === focus ? e.to : e.from;
+      if (files[id].stats && !hidden.has(id))
+        weights.set(
+          id,
+          (weights.get(id) ?? 0) + (e.label.endsWith("()") ? 5 : 1),
+        );
+    }
+  return [...weights.keys()].sort(
+    (a, b) =>
+      weights.get(b)! - weights.get(a)! ||
+      files[a].path.localeCompare(files[b].path),
+  );
+}

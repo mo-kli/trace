@@ -65,7 +65,7 @@ export function Treemap({
           >
             <strong>{a.name}</strong>
             <span>
-              {a.changed.length} changed · {a.api} declaration edits
+              {a.changed.length} changed · {a.api} signature edits
             </span>
             <b>
               <em>+{a.plus}</em> <i>−{a.minus}</i>

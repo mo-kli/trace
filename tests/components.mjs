@@ -104,3 +104,15 @@ test("identically named methods stay in their own classes", () => {
     ["B", "B"],
   );
 });
+import { sliceScope } from "../src/components.ts";
+test("slices count edited neighbors once across revisions and prefer call evidence", () => {
+  const files = ["app", "lib", "api", "other"].map(file);
+  const graph = [
+    [
+      { from: 0, to: 1, label: "imports" },
+      { from: 2, to: 0, label: "pay()" },
+      { from: 3, to: 0, label: "save()" },
+    ],
+  ];
+  assert.deepEqual(sliceScope(files, graph, graph, new Set([3]), 0), [0, 2, 1]);
+});
