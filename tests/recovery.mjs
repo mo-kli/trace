@@ -93,3 +93,20 @@ test("ambiguous imports are omitted and removed calls preserve base source", () 
   assert.equal(edge.delta, "Removed");
   assert.equal(edge.baseLine, 7);
 });
+test("composition resolves calls through an assigned receiver", () => {
+  const cls = (name) => ({
+    kind: "Class",
+    name,
+    line: 1,
+    end: 10,
+    signature: name,
+  });
+  const f = file("robot", [["plan", 1, 5, "self.planner.plan"]]);
+  f.symbols = [
+    { ...cls("Robot"), bindings: [["planner", "Planner"]] },
+    fn("run"),
+  ];
+  const g = file("planner");
+  g.symbols = [cls("Planner"), fn("plan")];
+  assert.equal(analyze([f, g], [[0, 1]]).edges[0].target, "plan");
+});

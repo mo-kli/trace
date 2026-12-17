@@ -1,6 +1,6 @@
 use regex::Regex;
-use std::hash::{DefaultHasher, Hasher};
 use serde_json::{json, Value};
+use std::hash::{DefaultHasher, Hasher};
 use std::{
     collections::{BTreeMap, HashMap},
     env,
@@ -23,6 +23,7 @@ fn walk(
     out: &mut Vec<Value>,
     calls: &mut Vec<Value>,
     mut caller: Option<usize>,
+    mut class_index: Option<usize>,
     depth: usize,
     ros: &Regex,
     topics: &mut Vec<Value>,
@@ -34,6 +35,36 @@ fn walk(
     }
     let raw = || &s[n.byte_range()];
     match n.kind() {
+        "assignment" | "field_declaration" => {
+            let pair = if n.kind() == "assignment" {
+                n.child_by_field_name("left").zip(
+                    n.child_by_field_name("right")
+                        .filter(|r| r.kind() == "call")
+                        .and_then(|r| r.child_by_field_name("function")),
+                )
+            } else {
+                n.child_by_field_name("declarator")
+                    .zip(n.child_by_field_name("type"))
+            };
+            if let Some((field, ty)) = pair {
+                let name = &s[field.byte_range()];
+                let class = &s[ty.byte_range()];
+                if (name.starts_with("self.") || n.kind() == "field_declaration")
+                    && name.len() < 128
+                    && class.len() < 128
+                {
+                    if let Some(owner) = class_index.and_then(|i| out.get_mut(i)) {
+                        if owner.get("bindings").is_none() {
+                            owner["bindings"] = json!([]);
+                        }
+                        owner["bindings"]
+                            .as_array_mut()
+                            .unwrap()
+                            .push(json!([name.trim_start_matches("self."), class]));
+                    }
+                }
+            }
+        }
         "field_expression" | "attribute" => {
             if let Some(field) = n
                 .child_by_field_name("field")
@@ -85,6 +116,9 @@ fn walk(
                         .map_or(n.end_byte(), |b| b.start_byte())];
                 if n.kind() == "function_definition" {
                     caller = Some(out.len())
+                } else {
+                    class_index = Some(out.len());
+                    caller = None;
                 }
                 out.push(json!({"name":&s[name.byte_range()],"line":n.start_position().row+1,"end":n.end_position().row+1,"signature":sig.trim(),"kind":if n.kind()=="function_definition"{"Function"}else{"Class"}}));
                 if n.kind() == "function_definition" {
@@ -122,7 +156,8 @@ fn walk(
                     let mut call = json!([key, caller, n.start_position().row + 1]);
                     let target = &s[f.byte_range()];
                     // A direct argument such as save(plan(x)) carries a value between calls.
-                    let outer = n.parent()
+                    let outer = n
+                        .parent()
                         .filter(|a| a.kind() == "argument_list")
                         .and_then(|a| a.parent())
                         .filter(|a| matches!(a.kind(), "call" | "call_expression"))
@@ -130,7 +165,9 @@ fn walk(
                         .map(|a| &s[a.byte_range()])
                         .filter(|t| t.len() < 256);
                     if target != key || outer.is_some() {
-                        call.as_array_mut().unwrap().push(json!(if target.len() < 256 {target} else {"?"}));
+                        call.as_array_mut()
+                            .unwrap()
+                            .push(json!(if target.len() < 256 { target } else { "?" }));
                         if let Some(name) = outer {
                             call.as_array_mut().unwrap().push(json!(name));
                         }
@@ -149,6 +186,7 @@ fn walk(
             out,
             calls,
             caller,
+            class_index,
             depth + 1,
             ros,
             topics,
@@ -193,6 +231,7 @@ fn analyze_blob(path: &str, s: &str, ros: &Regex, compare: bool) -> Value {
                 s,
                 &mut symbols,
                 &mut calls,
+                None,
                 None,
                 0,
                 ros,
@@ -375,6 +414,22 @@ mod tests {
         );
         assert_eq!(v["calls"][0], json!(["transform", 0, 2]));
         assert_eq!(v["symbols"][0]["signature"], "def run(x):");
+    }
+    #[test]
+    fn class_receivers() {
+        for (file, code) in [
+            (
+                "a.py",
+                "class Robot:\n    def __init__(self):\n        self.planner = Planner()",
+            ),
+            ("a.cpp", "class Robot { Planner planner; };"),
+        ] {
+            let v = analyze(file, code, &topic_pattern());
+            assert_eq!(
+                v["symbols"][0]["bindings"][0],
+                json!(["planner", "Planner"])
+            );
+        }
     }
     #[test]
     fn nested_calls() {

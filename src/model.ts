@@ -6,6 +6,7 @@ export type Sym = {
   end?: number;
   signature: string;
   bodyId?: string;
+  bindings?: [string,string][];
 };
 export type FileInfo = {
   path: string;
