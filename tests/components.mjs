@@ -52,3 +52,16 @@ test("declarations compare signatures independently of line shifts", () => {
   f.status = "Deleted";
   assert.equal(declarations(f)[0].current, undefined);
 });
+import { tiles } from "../src/components.ts";
+test("treemap partitions the canvas and keeps binary and context files visible", () => {
+  const areas = Array.from({ length: 16 }, (_, i) => ({
+    plus: i * i,
+    minus: 0,
+  }));
+  const boxes = tiles(areas);
+  const sizes = boxes.map((b) => parseFloat(b.width) * parseFloat(b.height));
+  assert.ok(sizes.every((n) => n > 0));
+  assert.ok(Math.abs(sizes.reduce((a, b) => a + b) - 10000) < 1e-6);
+  assert.ok(sizes[15] > sizes[0]);
+  assert.deepEqual(tiles([]), []);
+});

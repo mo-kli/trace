@@ -120,7 +120,7 @@ export function Architecture({
       >
         <header>
           Architecture{" "}
-          {["Map", "Matrix", "Links"].map((v) => (
+          {["Map", "Matrix", "Treemap", "Links"].map((v) => (
             <button
               key={v}
               aria-pressed={view === v}
@@ -202,6 +202,7 @@ export function Architecture({
           </>
         ) : show ? (
           <ComponentView
+            tree={view === "Treemap"}
             showMatrix={() => changeView("Matrix")}
             matrix={view === "Matrix"}
             {...{ files, before, links, select, hidden }}

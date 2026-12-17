@@ -1,3 +1,4 @@
+import { Treemap } from "./Treemap";
 import { useMemo, useState } from "react";
 import {
   ReactFlow,
@@ -13,6 +14,7 @@ import type { FileInfo } from "./model";
 import type { Link } from "./architecture";
 import "./component.css";
 export type Props = {
+  tree: boolean;
   matrix: boolean;
   showMatrix: () => void;
   files: FileInfo[];
@@ -39,6 +41,7 @@ function delta(p: Pair) {
   );
 }
 export function ComponentView({
+  tree,
   showMatrix,
   matrix,
   files,
@@ -67,10 +70,27 @@ export function ComponentView({
     [files, trail, ids, rows],
   );
   const { areas, pairs } = scene;
-  const pair = pairs.get(choice);
+  const [phase, compare] = useState("Diff");
+  const visible = useMemo(() => {
+    if (tree || phase === "Diff") return pairs;
+    const filtered = new Map<string, Pair>();
+    for (const [key, p] of pairs) {
+      const items = p.items.filter(
+        (e) => e.delta !== (phase === "Before" ? "+" : "−"),
+      );
+      if (items.length)
+        filtered.set(key, { ...p, items, added: 0, removed: 0 });
+    }
+    return filtered;
+  }, [pairs, phase, tree]);
+  const pair = visible.get(choice);
+  const exists = (i: number) =>
+    phase === "Diff" ||
+    files[i].status !== (phase === "Before" ? "Added" : "Deleted");
+
   const initial = areas.findIndex((a) => a.ids.includes(select));
   const selected =
-    choice && !pair
+    choice && !choice.includes("-")
       ? Number(choice)
       : initial >= 0
         ? initial
@@ -125,7 +145,7 @@ export function ComponentView({
     });
   }, [areas, ranked]);
   const nodes = areas.map((a, i) => {
-    const internal = pairs.get(i + "-" + i);
+    const internal = visible.get(i + "-" + i);
     const active = pair ? pair.from === i || pair.to === i : a === area;
     return {
       id: String(i),
@@ -134,7 +154,7 @@ export function ComponentView({
       height: 114,
       sourcePosition: Position.Bottom,
       targetPosition: Position.Top,
-      style: { opacity: a.ids.some(matches) ? 1 : 0.22 },
+      style: { opacity: a.ids.some((i) => matches(i) && exists(i)) ? 1 : 0.16 },
       data: {
         label: (
           <div
@@ -166,45 +186,52 @@ export function ComponentView({
       },
     };
   });
-  const edges = ranked.flatMap(([key, p], rank) => {
-    if (rank >= 24 && p !== pair) return [];
-    if (p.from === p.to || (!context && !p.added && !p.removed)) return [];
-    const color = hue(p);
-    const active = pair ? p === pair : p.from === selected || p.to === selected;
-    return [
-      {
-        id: key,
-        source: String(p.from),
-        target: String(p.to),
-        label: delta(p),
-        labelStyle: { fill: color, fontWeight: 700 },
-        labelBgStyle: { fill: "#172332" },
-        style: {
-          stroke: color,
-          strokeWidth: 1.2 + Math.min(4, Math.log2(p.items.length)),
-          strokeDasharray: p.removed && !p.added ? "6 4" : undefined,
-          opacity: active ? 1 : 0.55,
+  const edges = ranked
+    .filter(([key]) => visible.has(key))
+    .map(([key]) => [key, visible.get(key)!] as const)
+    .flatMap(([key, p], rank) => {
+      if (rank >= 24 && p !== pair) return [];
+      if (p.from === p.to || (!context && !p.added && !p.removed)) return [];
+      const color = hue(p);
+      const active = pair
+        ? p === pair
+        : p.from === selected || p.to === selected;
+      return [
+        {
+          id: key,
+          source: String(p.from),
+          target: String(p.to),
+          label: delta(p),
+          labelStyle: { fill: color, fontWeight: 700 },
+          labelBgStyle: { fill: "#172332" },
+          style: {
+            stroke: color,
+            strokeWidth: 1.2 + Math.min(4, Math.log2(p.items.length)),
+            strokeDasharray: p.removed && !p.added ? "6 4" : undefined,
+            opacity: active ? 1 : 0.55,
+          },
+          markerEnd: { type: MarkerType.ArrowClosed, color },
         },
-        markerEnd: { type: MarkerType.ArrowClosed, color },
-      },
-    ];
-  });
+      ];
+    });
   const omitted =
-    ranked.filter(([, p]) => context || p.added || p.removed).length -
-    edges.length;
+    ranked.filter(
+      ([key, p]) =>
+        visible.has(key) && (tree || context || p.added || p.removed),
+    ).length - edges.length;
   const members =
     area?.ids
       .filter(matches)
       .sort((a, b) => Number(!!files[b].stats) - Number(!!files[a].stats)) ??
     [];
-  const related = [...pairs.entries()].filter(
+  const related = [...visible.entries()].filter(
     ([, p]) =>
-      (context || p.added || p.removed) &&
+      (tree || context || p.added || p.removed) &&
       (p.from === selected || p.to === selected),
   );
   const list =
     pair?.items
-      .filter((e) => context || e.delta !== "=")
+      .filter((e) => tree || context || e.delta !== "=")
       .filter(
         (e) =>
           matches(e.from) ||
@@ -242,9 +269,24 @@ export function ComponentView({
           </button>
         ))}
         <div className="grow" />
-        <button aria-pressed={!context} onClick={() => toggle(!context)}>
-          Changed links only
-        </button>
+        {!tree &&
+          ["Before", "Diff", "After"].map((v) => (
+            <button
+              key={v}
+              aria-pressed={phase === v}
+              onClick={() => {
+                compare(v);
+                toggle(true);
+              }}
+            >
+              {v}
+            </button>
+          ))}
+        {!tree && phase === "Diff" && (
+          <button aria-pressed={!context} onClick={() => toggle(!context)}>
+            Changed links only
+          </button>
+        )}
         <input
           placeholder={pair ? "Filter paths or links" : "Find path"}
           value={query}
@@ -254,6 +296,21 @@ export function ComponentView({
       <div className="atlasGrid">
         {!areas.length ? (
           <p>No visible changes in this comparison.</p>
+        ) : tree ? (
+          <Treemap
+            {...{ areas, choose, matches }}
+            active={selected}
+            enter={(a) => {
+              if (a.ids.length === 1) return open(a.ids[0]);
+              drill([...trail, a]);
+              choose("");
+              search("");
+            }}
+            back={() => {
+              drill(trail.slice(0, -1));
+              choose("");
+            }}
+          />
         ) : matrix ? (
           <div className="dependencyMatrix">
             <table aria-label="Inferred dependencies by component">
@@ -300,7 +357,7 @@ export function ComponentView({
                     </th>
                     {areas.map((b, j) => {
                       const key = i + "-" + j,
-                        p = pairs.get(key);
+                        p = visible.get(key);
                       const title = a.name + " → " + b.name;
                       if (!p || (!context && !p.added && !p.removed))
                         return (
@@ -360,9 +417,15 @@ export function ComponentView({
               </button>
             )}
             <div className="componentKey">
-              <em>+ Added</em>
-              <i>− Removed</i>
-              <span>Unchanged</span>
+              {phase === "Diff" ? (
+                <>
+                  <em>+ Added</em>
+                  <i>− Removed</i>
+                  <span>Unchanged</span>
+                </>
+              ) : (
+                phase + " · link counts · cards show full diff"
+              )}
             </div>
           </div>
         )}
@@ -497,7 +560,9 @@ export function ComponentView({
         </div>
       </div>
       <small>
-        {matrix ? (
+        {tree ? (
+          "Area scales with √(1 + changed lines). Scroll up or double-click to enter, scroll down to return. Select a tile to inspect."
+        ) : matrix ? (
           "Read across a row to see its outgoing links. Signed counts show additions and removals, plain counts show unchanged links. Diagonal cells are internal."
         ) : (
           <>

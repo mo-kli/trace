@@ -124,3 +124,43 @@ export function project(files: FileInfo[], ids: number[], rows: Change[]) {
   }
   return { areas, pairs };
 }
+
+// Balanced binary partitions keep tile positions deterministic for a comparison.
+export function tiles(areas: Area[]) {
+  const result: { left: string; top: string; width: string; height: string }[] =
+    [];
+  const weights = areas.map((a) => Math.sqrt(1 + a.plus + a.minus));
+  function divide(
+    start: number,
+    end: number,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+  ) {
+    if (end - start === 1) {
+      result.push({
+        left: x + "%",
+        top: y + "%",
+        width: w + "%",
+        height: h + "%",
+      });
+      return;
+    }
+    const total = weights.slice(start, end).reduce((a, b) => a + b, 0);
+    let cut = start + 1,
+      sum = weights[start];
+    while (cut < end - 1 && sum + weights[cut] / 2 < total / 2)
+      sum += weights[cut++];
+    const r = sum / total;
+    if (w * 1.5 >= h) {
+      divide(start, cut, x, y, w * r, h);
+      divide(cut, end, x + w * r, y, w * (1 - r), h);
+    } else {
+      divide(start, cut, x, y, w, h * r);
+      divide(cut, end, x, y + h * r, w, h * (1 - r));
+    }
+  }
+  if (areas.length) divide(0, areas.length, 0, 0, 100, 100);
+  return result;
+}

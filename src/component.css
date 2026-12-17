@@ -255,3 +255,69 @@ dialog.studio.archLab {
 .componentMap .matrixShortcut:hover {
   background: #215049;
 }
+.heatTree {
+  position: relative;
+  overflow: hidden;
+  background: #0d141e;
+  margin: 12px;
+}
+.heatTree button {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  overflow: hidden;
+  gap: 5px;
+  border: 3px solid #0d141e;
+  padding: clamp(3px, 1vw, 14px);
+  animation: tileIn 0.2s ease-out;
+  container-type: size;
+}
+.heatTree button:hover,
+.heatTree button[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 2px var(--mint);
+  filter: brightness(1.15);
+}
+.heatTree strong {
+  direction: rtl;
+  text-align: left;
+  color: #edf6ff;
+  font-size: clamp(12px, 8cqw, 22px);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+.heatTree span {
+  color: #bbcee3;
+  font-size: 12px;
+}
+.heatTree button div {
+  height: 4px;
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+}
+@container (height < 76px) or (width < 135px) {
+  .heatTree span {
+    display: none;
+  }
+}
+@container (height < 45px) or (width < 90px) {
+  .heatTree b {
+    display: none;
+  }
+}
+@keyframes tileIn {
+  from {
+    opacity: 0.4;
+    transform: scale(0.97);
+  }
+}
+.archLab > header {
+  gap: 4px;
+  overflow-x: auto;
+  flex-shrink: 0;
+}
