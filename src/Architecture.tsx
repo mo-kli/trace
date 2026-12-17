@@ -1,3 +1,4 @@
+import { Detail } from "./Detail";
 import { ComponentView } from "./ComponentView";
 import { useState, useMemo, useRef } from "react";
 import { basename, type FileInfo } from "./model";
@@ -23,6 +24,7 @@ export function Architecture({
   open: (i: number, l?: number) => void;
   hidden: Set<number>;
 }) {
+  const [focus, point] = useState(select);
   const [view, changeView] = useState("Map");
   const ref = useRef<HTMLDialogElement>(null);
   const [show, set] = useState(false),
@@ -107,6 +109,7 @@ export function Architecture({
     <>
       <button
         onClick={() => {
+          point(select);
           set(true);
           ref.current?.showModal();
         }}
@@ -120,7 +123,7 @@ export function Architecture({
       >
         <header>
           Architecture{" "}
-          {["Map", "Matrix", "Treemap", "Links"].map((v) => (
+          {["Map", "Matrix", "Treemap", "UML", "Impact", "Links"].map((v) => (
             <button
               key={v}
               aria-pressed={view === v}
@@ -132,7 +135,15 @@ export function Architecture({
           <div className="grow" />
           <button onClick={() => ref.current?.close()}>Close</button>
         </header>
-        {view === "Links" ? (
+        {show && ["UML", "Impact"].includes(view) ? (
+          <Detail
+            {...{ view, files, links, before, hidden, focus, point }}
+            open={(i, l) => {
+              ref.current?.close();
+              open(i, l);
+            }}
+          />
+        ) : view === "Links" ? (
           <>
             <div className="bar">
               {["Before", "Changes", "After"].map((m) => (
@@ -202,10 +213,14 @@ export function Architecture({
           </>
         ) : show ? (
           <ComponentView
+            inspect={(i) => {
+              point(i);
+              changeView("UML");
+            }}
             tree={view === "Treemap"}
             showMatrix={() => changeView("Matrix")}
             matrix={view === "Matrix"}
-            {...{ files, before, links, select, hidden }}
+            {...{ files, before, links, select: focus, hidden }}
             open={(i, l) => {
               ref.current?.close();
               open(i, l);

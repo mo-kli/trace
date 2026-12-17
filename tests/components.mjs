@@ -65,3 +65,42 @@ test("treemap partitions the canvas and keeps binary and context files visible",
   assert.ok(sizes[15] > sizes[0]);
   assert.deepEqual(tiles([]), []);
 });
+import { membersOf, propagation } from "../src/components.ts";
+test("impact handles cycles, hidden transit nodes and direction", () => {
+  const g = [[], [], []];
+  for (const [from, to] of [
+    [0, 1],
+    [1, 2],
+    [2, 0],
+  ]) {
+    const edge = { from, to, label: "calls" };
+    g[from].push(edge);
+    g[to].push(edge);
+  }
+  assert.deepEqual(
+    propagation(g, 0, new Set(), false, 4).map((p) => p.id),
+    [2, 1],
+  );
+  assert.equal(propagation(g, 0, new Set([1]), true, 3).length, 0);
+  assert.equal(propagation(g, 0, new Set(), true, 1).length, 1);
+});
+test("identically named methods stay in their own classes", () => {
+  const f = file("lib/a.py");
+  f.symbols = ["A", "B"].flatMap((name, i) => [
+    {
+      kind: "Class",
+      name,
+      line: i * 3 + 1,
+      end: i * 3 + 3,
+      signature: "class " + name,
+    },
+    { kind: "Function", name: "save", line: i * 3 + 2, signature: "save()" },
+  ]);
+  f.before = f.symbols.slice(0, 2);
+  assert.deepEqual(
+    membersOf(f)
+      .filter((m) => m.changed)
+      .map((m) => m.scope),
+    ["B", "B"],
+  );
+});

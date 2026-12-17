@@ -1,0 +1,111 @@
+.detailBody {
+  display: grid;
+  grid-template-columns: clamp(190px, 21vw, 290px) minmax(0, 1fr);
+  flex: 1;
+  min-height: 0;
+}
+.detailBody aside,
+.detailBody section {
+  overflow: auto;
+  padding: 16px;
+}
+.detailBody aside {
+  border-right: var(--border);
+  background: #131d2b;
+}
+.detailBody aside input {
+  width: 100%;
+  margin-bottom: 10px;
+}
+.detailBody aside button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  margin: 6px 0;
+}
+.detailBody small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.detailBody p {
+  font-size: 13px;
+  margin: 16px;
+}
+.detailTitle,
+.routeRow,
+.routeRow > div {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.detailTitle {
+  justify-content: space-between;
+  font-size: 16px;
+  padding: 8px 14px;
+  overflow-wrap: anywhere;
+}
+.detailTitle button,
+.inspectFile,
+.routeRow > button {
+  color: var(--mint);
+  font-size: 13px;
+  white-space: nowrap;
+}
+.umlGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(360px, 100%), 1fr));
+  gap: 18px;
+  align-items: start;
+  padding: 16px;
+}
+.umlGrid article {
+  border: 1px solid #425978;
+  border-radius: 10px;
+  overflow: hidden;
+}
+.umlGrid h3 {
+  margin: 0;
+  text-align: center;
+  padding: 12px;
+  background: #1f3045;
+  overflow-wrap: anywhere;
+}
+.umlGrid button {
+  border-top: var(--border);
+  border-radius: 0;
+  text-align: left;
+  width: 100%;
+  padding: 12px;
+  display: block;
+  font: 13px/1.6 monospace;
+  overflow-wrap: anywhere;
+}
+.detailBody i,
+.detailBody em {
+  font-style: normal;
+  display: block;
+  color: var(--mint);
+}
+.detailBody i {
+  color: #ff929e;
+}
+.routeRow {
+  padding: 10px 16px;
+  border-bottom: var(--border);
+  min-width: max-content;
+  font-size: 13px;
+}
+.routeRow code {
+  text-align: center;
+  color: #8abbe7;
+}
+.routeRow div button {
+  background: #1b2b40;
+  display: block;
+  border: 1px solid #395472;
+}
+.routeRow div button:hover {
+  border-color: var(--mint);
+}

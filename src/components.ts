@@ -31,6 +31,11 @@ export function evidence(
 }
 export function declarations(f: FileInfo) {
   if (!f.stats) return [];
+  return membersOf(f)
+    .filter((m) => m.changed)
+    .map(({ prior, current }) => ({ prior, current }));
+}
+export function membersOf(f: FileInfo) {
   const signatures = (syms: Sym[]) => {
     const result = new Map<string, Sym>(),
       counts = new Map<string, number>();
@@ -40,17 +45,30 @@ export function declarations(f: FileInfo) {
       const name = [scope?.name, s.kind, s.name].join("/");
       const n = counts.get(name) ?? 0;
       counts.set(name, n + 1);
-      result.set(name + n, s);
+      result.set(name + "/" + n, s);
       if (s.kind === "Class") scope = s;
     }
     return result;
   };
-  const old = signatures(f.status === "Deleted" ? f.symbols : f.before);
+  const old = signatures(
+    !f.stats || f.status === "Deleted" ? f.symbols : f.before,
+  );
   const next = signatures(f.status === "Deleted" ? [] : f.symbols);
   return [...new Set([...old.keys(), ...next.keys()])].flatMap((key) => {
     const prior = old.get(key),
       current = next.get(key);
-    return prior?.signature === current?.signature ? [] : [{ prior, current }];
+    const sym = (current ?? prior)!;
+    return [
+      {
+        prior,
+        current,
+        changed: prior?.signature !== current?.signature,
+        scope:
+          sym.kind === "Class"
+            ? sym.name
+            : key.split("/")[0] || sym.name.split("::").slice(0, -1).join("::"),
+      },
+    ];
   });
 }
 export type Area = {
@@ -163,4 +181,28 @@ export function tiles(areas: Area[]) {
   }
   if (areas.length) divide(0, areas.length, 0, 0, 100, 100);
   return result;
+}
+
+// One shortest path per reachable file. Never mix revisions in one path.
+export function propagation(
+  graph: Link[][],
+  root: number,
+  hidden: Set<number>,
+  outbound: boolean,
+  depth: number,
+) {
+  const seen = new Set([root]);
+  const paths = [{ id: root, steps: [] as Link[] }];
+  for (let k = 0; k < paths.length; k++) {
+    const { id, steps } = paths[k];
+    if (steps.length >= depth) break;
+    for (const edge of graph[id]) {
+      if ((outbound ? edge.from : edge.to) !== id) continue;
+      const next = outbound ? edge.to : edge.from;
+      if (hidden.has(next) || seen.has(next)) continue;
+      seen.add(next);
+      paths.push({ id: next, steps: [...steps, edge] });
+    }
+  }
+  return paths.slice(1);
 }

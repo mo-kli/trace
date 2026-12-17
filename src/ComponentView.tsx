@@ -14,6 +14,7 @@ import type { FileInfo } from "./model";
 import type { Link } from "./architecture";
 import "./component.css";
 export type Props = {
+  inspect: (i: number) => void;
   tree: boolean;
   matrix: boolean;
   showMatrix: () => void;
@@ -41,6 +42,7 @@ function delta(p: Pair) {
   );
 }
 export function ComponentView({
+  inspect,
   tree,
   showMatrix,
   matrix,
@@ -301,7 +303,7 @@ export function ComponentView({
             {...{ areas, choose, matches }}
             active={selected}
             enter={(a) => {
-              if (a.ids.length === 1) return open(a.ids[0]);
+              if (a.ids.length === 1) return inspect(a.ids[0]);
               drill([...trail, a]);
               choose("");
               search("");
@@ -501,6 +503,12 @@ export function ComponentView({
                       <button title={f.path} onClick={() => open(i)}>
                         <FileCode2 />
                         {f.path}
+                      </button>
+                      <button
+                        className="inspectFile"
+                        onClick={() => inspect(i)}
+                      >
+                        Inspect interface & impact →
                       </button>
                       {f.stats ? (
                         <small>
