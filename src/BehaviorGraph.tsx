@@ -1,4 +1,5 @@
-import { Flag, useGuide, best, Comparison, label } from "./LogicGuide";
+import { Signals, useGuide, Comparison, label } from "./LogicGuide";
+import { matchesEdit, type Edit } from "./logic";
 import { useEffect, useMemo, useState } from "react";
 import { ClusterMap } from "./ClusterMap";
 import { behavioralGraph, type Component } from "./behaviorGraph";
@@ -139,29 +140,20 @@ function Explore({
         if (m.prior) byLine.set(n.file + "-" + m.prior.line, i);
       }),
     );
-    const hits = new Map<number, NonNullable<ReturnType<typeof best>>>();
-    const targets = new Map<object, number>();
-    for (const [file, items] of guide?.byFile ?? []) {
-      for (const mark of items) {
-        const e = mark.edit;
+    const hits = new Map<number, Edit[]>();
+    for (const items of guide.byFile.values())
+      for (const e of items) {
         const id = byLine.get(
-          file + (e.start ? "+" + e.start : "-" + e.oldStart),
+          e.file + (e.start ? "+" + e.start : "-" + e.oldStart),
         );
         if (id === undefined) continue;
-        targets.set(e, id);
-        if (!hits.has(id)) hits.set(id, mark);
+        if (!hits.has(id)) hits.set(id, []);
+        hits.get(id)!.push(e);
       }
-    }
-    return { hits, targets };
-  }, [guide?.byFile, nodes]);
-  const request = guide?.request;
-  useEffect(() => {
-    const id = request && marks.targets.get(request.edit);
-    if (id !== undefined) {
-      locate({ id });
-      setPhase("Diff");
-    }
-  }, [request, marks]);
+    return hits;
+  }, [guide.byFile, nodes]);
+  const editsFor = (i: number) =>
+    (marks.get(i) ?? []).filter((e) => matchesEdit(e, guide.filter));
   const present = (n: Component) =>
     phase === "Diff" || n.delta !== (phase === "After" ? "Removed" : "Added");
   const shown = (delta: string) =>
@@ -199,7 +191,7 @@ function Explore({
   );
   function choose(i: number, l?: number) {
     const n = nodes[i];
-    const edit = marks.hits.get(i)?.edit;
+    const edit = editsFor(i)[0];
     open(
       n.file,
       l ??
@@ -343,9 +335,7 @@ function Explore({
             };
           },
           summary: (hub, group, tiny) => {
-            const top = best(group.map((i) => marks.hits.get(i)));
-            const focus = top && marks.targets.get(top.edit);
-            const n = nodes[focus ?? hub],
+            const n = nodes[hub],
               changed = group.filter((i) => nodes[i].delta !== "Stable").length;
             const calls = group.filter(
               (i) => nodes[i].role === "Orchestrator",
@@ -356,7 +346,7 @@ function Explore({
                 style={{ borderTopColor: colors[n.role] ?? "#809dc4" }}
                 title={description(n) + "\n" + files[n.file].path}
               >
-                <Flag hit={top} />
+                <Signals edits={group.flatMap((i) => marks.get(i) ?? [])} />
                 <small>
                   {tiny
                     ? group.length + " · " + changed + " Δ"
@@ -412,11 +402,8 @@ function Explore({
       card={(i, z, show) => {
         const n = nodes[i],
           roleColor = colors[n.role] ?? "#9bb6d7";
-        const hit = marks.hits.get(i);
-        const edit =
-          request && marks.targets.get(request.edit) === i
-            ? request.edit
-            : hit?.edit;
+        const edits = editsFor(i);
+        const edit = edits[0];
         const members =
           z < 1.17
             ? []
@@ -431,10 +418,7 @@ function Explore({
             className={
               "behaviorCard " +
               (z < 0.85 ? "distant " : "") +
-              (n.delta === "Stable" && !context
-                ? "contextNode "
-                : "deltaNode ") +
-              (hit && hit.rank <= 3 ? "hotNode" : "")
+              (n.delta === "Stable" && !context ? "contextNode " : "deltaNode ")
             }
             title={description(n) + "\n" + files[n.file].path}
             style={{
@@ -443,9 +427,9 @@ function Explore({
               opacity: present(n) ? undefined : 0.13,
             }}
           >
-            <Flag hit={hit} />
+            <Signals edits={marks.get(i) ?? []} />
             <small style={{ color: roleColor }}>
-              {edit?.kind === "Combine" ? "Aggregation" : n.role}
+              {n.role}
               <b style={{ color: ink(n.delta) }}>{n.delta}</b>
             </small>
             <strong>{n.name}</strong>
@@ -463,17 +447,21 @@ function Explore({
                     e.stopPropagation();
                 }}
               >
-                {edit && phase === "Diff" && edit.kind !== "Body" && (
-                  <button
-                    className="logicSnippet"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      guide?.go(edit);
-                    }}
-                  >
-                    <Comparison edit={edit} />
-                  </button>
-                )}
+                {phase === "Diff" &&
+                  edits
+                    .filter((e) => e.kind !== "Body")
+                    .map((edit, k) => (
+                      <button
+                        key={k}
+                        className="logicSnippet"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          show(i, edit.current?.line ?? 0);
+                        }}
+                      >
+                        <Comparison edit={edit} />
+                      </button>
+                    ))}
                 {phase !== "After" &&
                   n.removedLibraries.map((lib) => (
                     <button

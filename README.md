@@ -219,7 +219,9 @@ Select Behavior and follow the dashed arrows. The direct Planner to Motor transf
 - A shared helper is a short free function with two or more callers and no detected decisions, library calls, unknown calls, outgoing calls or result transfers. Only stable helpers with stable relationships are folded. Their callers remain reachable through search.
 - Roles are heuristics. The graph folds internal method calls into classes. It can miss aliases, inheritance, dynamic dispatch and longer data flows. Body fingerprints include whitespace and comments. Files without indexed symbols remain accessible through Files.
 
-**Start here** jumps to a suggested logic change in either graph. Use the arrows to compare expressions and visit the corresponding code. Gold numbers mark the first three distinct functions, with the highest priority shown on a collapsed group. Decisions and combined outputs get the highest weights. Incoming links give a bounded boost and test, vendor and generated paths get a penalty.
+Use **All changes** beside Files and Behavior to emphasize decisions, aggregations, interfaces or outputs without moving the graph. A fork marks a changed decision and a merge marks multiple inputs. Amber bars brighten with the number of detected edits. Collapsed groups combine those signals and retain their structural hub names. Hover a bar for counts. Green links are added, red removed and purple mixed.
+
+Hover a node in a cluster or focus graph to outline potential dependents in blue. The trace follows calls and imports back to callers and explicit result transfers forward to consumers. It uses the displayed graph, so collapsed groups, inferred links and mixed revisions can overstate reach. File links such as topics and file associations use the same caller convention and may have ambiguous direction.
 
 In Behavior, switch between **Before**, **Diff** and **After** to compare connections without rearranging the map. Missing nodes fade to placeholders. Stable neighbors are dimmed until you enable **Context**. Zoom in for methods and expressions. An arrow beside an expression lists inferred input calls.
 

@@ -64,3 +64,26 @@ export function consumers(
   }
   return [...result];
 }
+
+// Preserve both revisions for graph rendering without changing the review index.
+export function diffLinks(
+  before: Link[][],
+  after: Link[][],
+  hidden: Set<number>,
+) {
+  return after.map((list, i) => {
+    if (hidden.has(i)) return [];
+    const key = (e: Link) => e.from + "-" + e.to + " " + e.label;
+    const prior = new Map(
+      before[i]
+        .filter((e) => !hidden.has(e.from) && !hidden.has(e.to))
+        .map((e) => [key(e), e]),
+    );
+    const result = list
+      .filter((e) => !hidden.has(e.from) && !hidden.has(e.to))
+      .map((e) => (prior.delete(key(e)) ? e : { ...e, label: "+ " + e.label }));
+    for (const e of prior.values())
+      result.push({ ...e, label: "− " + e.label });
+    return result;
+  });
+}

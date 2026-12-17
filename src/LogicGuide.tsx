@@ -1,23 +1,105 @@
-import {
-  createContext,
-  useContext,
-  useMemo,
-  useState,
-  type ReactNode,
-} from "react";
-import { ChevronLeft, ChevronRight, Crosshair } from "lucide-react";
-import { rankLogic, type Edit } from "./logic";
+import { createContext, useContext, useMemo, type ReactNode } from "react";
+import { GitFork, GitMerge, Braces, LogOut } from "lucide-react";
+import { logicEdits, matchesEdit, type Edit } from "./logic";
 import type { FileInfo } from "./model";
-import type { Link } from "./architecture";
 import "./logic.css";
-type Highlight = { edit: Edit; rank: number };
-const Guide = createContext<{
-  marks: Map<FileInfo, Highlight>;
-  byFile: Map<number, Highlight[]>;
-  request?: { edit: Edit };
-  go: (edit: Edit) => void;
-} | null>(null);
+
+const kinds = [
+  ["Decision", "Decisions", GitFork],
+  ["Combine", "Aggregations", GitMerge],
+  ["Signature", "Interfaces", Braces],
+  ["Output", "Outputs", LogOut],
+] as const;
+export function Lens({
+  value,
+  set,
+}: {
+  value: string;
+  set: (s: string) => void;
+}) {
+  return (
+    <select
+      className="logicLens"
+      aria-label="Highlight changes"
+      value={value}
+      onChange={(e) => set(e.target.value)}
+      title="Highlight matching edits without moving the graph. Fork = decision, merge = combined inputs. Brighter amber bars mean more changed sites. Green links are added, red removed, purple mixed. Hover a node to trace dependents."
+    >
+      <option value="">All changes</option>
+      {kinds.map(([key, name]) => (
+        <option key={key} value={key}>
+          {name}
+        </option>
+      ))}
+    </select>
+  );
+}
+const Guide = createContext<{ byFile: Map<FileInfo, Edit[]>; filter: string }>({
+  byFile: new Map(),
+  filter: "",
+});
 export const useGuide = () => useContext(Guide);
+export function LogicGuide({
+  files,
+  changes,
+  filter,
+  children,
+}: {
+  files: FileInfo[];
+  changes: number[];
+  filter: string;
+  children: ReactNode;
+}) {
+  const byFile = useMemo(
+    () => new Map(changes.map((i) => [files[i], logicEdits(files[i], i)])),
+    [files, changes],
+  );
+  const value = useMemo(() => ({ byFile, filter }), [byFile, filter]);
+  return (
+    <Guide.Provider value={value}>
+      <section className="guidedGraph">{children}</section>
+    </Guide.Provider>
+  );
+}
+export function Signals({
+  files,
+  edits,
+}: {
+  files?: FileInfo[];
+  edits?: Edit[];
+}) {
+  const { byFile, filter } = useGuide();
+  const all = edits ?? files?.flatMap((f) => byFile.get(f) ?? []) ?? [];
+  const sites = filter ? all.filter((e) => matchesEdit(e, filter)) : all;
+  if (!sites.length) return filter ? <span className="noSignal" /> : null;
+  const counts = kinds.map(
+    ([key]) => sites.filter((e) => matchesEdit(e, key)).length,
+  );
+  const title = [
+    sites.length + " changed site" + (sites.length === 1 ? "" : "s"),
+    ...kinds.map(([, name], i) => (counts[i] ? name + " " + counts[i] : "")),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  return (
+    <span
+      className={"signalBand" + (filter ? " filtered" : "")}
+      style={{
+        backgroundColor:
+          "rgba(255,182,91," +
+          Math.min(0.94, 0.28 + 0.16 * Math.log2(1 + sites.length)) +
+          ")",
+      }}
+      title={title}
+    >
+      {kinds.map(([key, name, Icon], i) =>
+        counts[i] && (filter ? filter === key : i < 2) ? (
+          <Icon key={key} aria-label={name} size={15} />
+        ) : null,
+      )}
+    </span>
+  );
+}
 export function label(e: Edit) {
   return e.kind === "Combine"
     ? "Aggregation"
@@ -25,29 +107,6 @@ export function label(e: Edit) {
         Math.max(e.current?.inputs.length ?? 0, e.prior?.inputs.length ?? 0) > 1
       ? "Decision · multiple inputs"
       : e.kind;
-}
-export function best(marks: (Highlight | undefined)[]) {
-  let hit: Highlight | undefined;
-  for (const m of marks) if (m && (!hit || m.rank < hit.rank)) hit = m;
-  return hit;
-}
-export function Flag({ files, hit }: { files?: FileInfo[]; hit?: Highlight }) {
-  const guide = useGuide();
-  if (!guide) return null;
-  const top = hit ?? best(files?.map((f) => guide.marks.get(f)) ?? []);
-  if (!top || top.rank > 3) return null;
-  return (
-    <span
-      className="logicFlag nopan"
-      title={label(top.edit) + " · " + top.edit.name}
-      onClick={(e) => {
-        e.stopPropagation();
-        guide.go(top.edit);
-      }}
-    >
-      #{top.rank}
-    </span>
-  );
 }
 function expression(fact: NonNullable<Edit["current"]>) {
   return (
@@ -67,108 +126,5 @@ export function Comparison({ edit }: { edit: Edit }) {
         </em>
       )}
     </span>
-  );
-}
-export function LogicGuide({
-  files,
-  changes,
-  links,
-  open,
-  children,
-}: {
-  files: FileInfo[];
-  changes: number[];
-  links: Link[][];
-  open: (i: number, l: number) => void;
-  children: ReactNode;
-}) {
-  const data = useMemo(() => {
-    const { ranked } = rankLogic(files, changes, links);
-    const marks = new Map<FileInfo, Highlight>(),
-      byFile = new Map<number, Highlight[]>();
-    const seen = new Set<string>();
-    let rank = 0;
-    for (const edit of ranked) {
-      const key = edit.file + "/" + edit.name;
-      const mark = { edit, rank: seen.has(key) ? Infinity : ++rank };
-      seen.add(key);
-      if (!marks.has(files[edit.file])) marks.set(files[edit.file], mark);
-      if (!byFile.has(edit.file)) byFile.set(edit.file, []);
-      byFile.get(edit.file)!.push(mark);
-    }
-    return { marks, byFile, ranked };
-  }, [files, changes, links]);
-  const [request, set] = useState<{ edit: Edit }>();
-  const [folded, fold] = useState(false);
-  const { ranked } = data;
-  const cursor = request ? ranked.indexOf(request.edit) : -1;
-  const edit = ranked[Math.max(0, cursor)];
-  function go(e: Edit) {
-    set({ edit: e });
-    open(e.file, e.current?.line ?? 0);
-  }
-  function advance(step: number) {
-    go(
-      ranked[
-        ((cursor < 0 ? 0 : cursor) + step + ranked.length) % ranked.length
-      ],
-    );
-  }
-  return (
-    <Guide.Provider
-      value={{ ...data, request: cursor < 0 ? undefined : request, go }}
-    >
-      <section className="guidedGraph">
-        {edit && (
-          <div className={"logicGuide " + (folded ? "collapsed" : "")}>
-            <button
-              className="guideStart"
-              title="Prioritize changed decisions and combined outputs, then incoming links. Tests and generated paths rank lower."
-              onClick={() => {
-                fold(false);
-                go(ranked[0]);
-              }}
-            >
-              <Crosshair />
-              {cursor < 0 ? "Start here" : "Top edit"}
-            </button>
-            {!folded && (
-              <button
-                className="guideEdit"
-                title={files[edit.file].path + " · " + edit.name}
-                onClick={() => go(edit)}
-              >
-                <strong>
-                  {label(edit)} · {edit.name}
-                </strong>
-                <Comparison edit={edit} />
-              </button>
-            )}
-            {!folded && ranked.length > 1 && (
-              <div className="guideStep">
-                <button
-                  aria-label="Previous logic edit"
-                  onClick={() => advance(-1)}
-                >
-                  <ChevronLeft />
-                </button>
-                {Math.max(0, cursor) + 1}/{ranked.length}
-                <button aria-label="Next logic edit" onClick={() => advance(1)}>
-                  <ChevronRight />
-                </button>
-              </div>
-            )}
-            <button
-              aria-label="Toggle logic guide"
-              aria-expanded={!folded}
-              onClick={() => fold(!folded)}
-            >
-              {folded ? "Show logic" : "−"}
-            </button>
-          </div>
-        )}
-        {children}
-      </section>
-    </Guide.Provider>
   );
 }

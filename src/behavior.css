@@ -84,7 +84,7 @@
 .behaviorCard.distant small {
   font-size: 16px;
 }
-.behaviorCard.distant span:not(.logicFlag) {
+.behaviorCard.distant span:not(.signalBand) {
   display: none;
 }
 .behaviorCard.distant small:last-child {

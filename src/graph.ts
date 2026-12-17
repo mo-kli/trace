@@ -1,7 +1,7 @@
 import type { FileInfo, index } from "./model";
 type Links = ReturnType<typeof index>;
 const structural =
-  /^(imports|includes|test import|header|header name|test name|type stub)$/;
+  /^(?:[+−] )?(imports|includes|test import|header|header name|test name|type stub)$/;
 
 // Walk in either direction to find related changes (including shared callers).
 // Keep one shortest path per change. Never truncate a path halfway.
@@ -57,7 +57,7 @@ export function connections(ids: Set<number>, links: Links) {
       if (from !== i || !ids.has(to)) continue;
       const key = from + "-" + to;
       if (!grouped.has(key)) grouped.set(key, { from, to, labels: [] });
-      grouped.get(key)!.labels.push(label);
+      grouped.get(key)!.labels.push(label ?? "");
     }
   return [...grouped.values()];
 }
@@ -117,7 +117,7 @@ export function changedLines(patch: string) {
 // Use code evidence instead of filename conventions. A shared import-only
 // target remains navigable, but should rarely represent executable behavior.
 export function behavior(f: FileInfo, edges: Links[number]) {
-  if(f.importance!==undefined)return f.importance;
+  if (f.importance !== undefined) return f.importance;
   if (f.signals?.includes("Same syntax tree")) return 0.08;
   if (f.signals?.includes("Decision logic")) return 1;
   if (f.topics.length) return 0.95;
@@ -371,8 +371,7 @@ export function clusterLayout(
     if (pending.size === ids.length - 1) {
       // Sibling leaves share the same external parent. Stack their
       // cards in a short column instead of inventing a dependency.
-      const cols =
-          ids.length <= 12 ? 1 : Math.ceil(ids.length / 12),
+      const cols = ids.length <= 12 ? 1 : Math.ceil(ids.length / 12),
         rows = Math.ceil(ids.length / cols);
       node.width = cols * 300;
       node.height = rows * 210;
@@ -551,14 +550,31 @@ export function projection(
     string,
     { a: Branch; b: Branch; count: number; label: string }
   >();
+  const evidence = new Map<string, Set<string>>();
+  const tag = (v: string) =>
+    (v.match(/^[+−] /)?.[0] ?? "") +
+    (v === "result" || v.endsWith(" result") ? "result" : "call");
   for (const { from, to, labels } of routes) {
     const a = owners.get(from)!,
       b = owners.get(to)!;
     if (a === b) continue;
     const key = a.hub + ":" + b.hub;
     const edge = edges.get(key);
-    if (edge) edge.count++;
-    else edges.set(key, { a, b, count: 1, label: labels.join(", ") });
+    if (edge) {
+      edge.count++;
+      // Keep representative evidence for each direction and change type in a bundle.
+      const seen = evidence.get(key)!;
+      for (const l of labels) {
+        const kind = tag(l);
+        if (!seen.has(kind)) {
+          edge.label += ", " + l;
+          seen.add(kind);
+        }
+      }
+    } else {
+      edges.set(key, { a, b, count: 1, label: labels.join(", ") });
+      evidence.set(key, new Set(labels.map(tag)));
+    }
   }
   return { owners, edges: [...edges.values()] };
 }

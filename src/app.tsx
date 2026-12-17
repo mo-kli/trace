@@ -1,11 +1,12 @@
-import { LogicGuide, Flag } from "./LogicGuide";
+import { dependents, edgeTint } from "./logic";
+import { LogicGuide, Signals, Lens } from "./LogicGuide";
 import { BehaviorGraph } from "./BehaviorGraph";
 import { Picker } from "./Picker";
 import { api, setSession } from "./session";
 import type { ReviewQuestion } from "./groups";
 import { QuestionMap } from "./QuestionMap";
 import { Checkpoint } from "./Checkpoint";
-import { atBase, consumers } from "./architecture";
+import { atBase, consumers, diffLinks } from "./architecture";
 import { Groups } from "./Groups";
 import { Architecture } from "./Architecture";
 import { Divider } from "./Divider";
@@ -533,7 +534,7 @@ function FileCard({
         "card " + f.status + (basename(f).length > 18 ? " longName" : "")
       }
     >
-      <Flag files={[f]} />
+      <Signals files={[f]} />
       <div className="cardFile">
         <span className="refCode">{refCode(i)}</span>
         <b className="grow">{basename(f)}</b>
@@ -704,31 +705,51 @@ function Graph({
       }),
     [ids, detail, close, files, g, horizontal, compact],
   );
+  const impact = useMemo(
+    () =>
+      hover === null
+        ? new Set<number>()
+        : dependents(
+            hover,
+            edges.map((e) => ({
+              a: +e.source,
+              b: +e.target,
+              label: e.ariaLabel,
+            })),
+          ),
+    [hover, edges],
+  );
   const markedNodes = useMemo(
     () =>
       nodes.map((node) => {
         const selected = +node.id === select;
         const linked = +node.id === hover;
-        if (!selected && !linked) return node;
+        if (!selected && !linked && !impact.has(+node.id)) return node;
         return {
           ...node,
-          className: [selected && "currentFile", linked && "linkedFile"]
+          className: [
+            impact.has(+node.id) && "affected",
+            selected && "currentFile",
+            linked && "linkedFile",
+          ]
             .filter(Boolean)
             .join(" "),
         };
       }),
-    [nodes, select, hover],
+    [nodes, select, hover, impact],
   );
   const active = hover !== null && ids.has(hover) ? hover : select;
   const styled = edges.map((e) => {
     const near = +e.source === active || +e.target === active;
+    const tint = edgeTint(e.ariaLabel);
+    const traced = impact.has(+e.source) && impact.has(+e.target);
     return {
       ...e,
       label: near || edges.length < 7 ? e.label : undefined,
       style: {
-        stroke: near ? "#5ad5bc" : "#70839b",
-        strokeWidth: e.style.strokeWidth + (near ? 0.65 : 0),
-        opacity: near ? 1 : 0.65,
+        stroke: tint ?? (near ? "#5ad5bc" : traced ? "#8bcaff" : "#70839b"),
+        strokeWidth: e.style.strokeWidth + (near || tint ? 0.65 : 0),
+        opacity: near || traced || tint ? 1 : 0.55,
       },
       zIndex: near ? 1 : 0,
     };
@@ -1293,15 +1314,19 @@ function App({ review }: { review: Review }) {
   const scoped = overview ? null : cluster;
   const scope = scoped?.members ?? changes;
   const members = useMemo(() => new Set(scope), [scope]);
+  const priorLinks = useMemo(() => index(atBase(files)), [files]);
+  const graphLinks = useMemo(
+    () => diffLinks(priorLinks, links, hideTests ? tests : noFiles),
+    [priorLinks, links, hideTests, tests],
+  );
   const focusLinks = useMemo(() => {
-    if (!context || overview || current) return links;
-    const expanded = index(files, true);
-    return hideTests
-      ? expanded.map((list) =>
-          list.filter((e) => !tests.has(e.from) && !tests.has(e.to)),
-        )
-      : expanded;
-  }, [context, overview, current, links, files, hideTests, tests]);
+    if (!context || overview || current) return graphLinks;
+    return diffLinks(
+      index(atBase(files), true),
+      index(files, true),
+      hideTests ? tests : noFiles,
+    );
+  }, [context, overview, current, graphLinks, files, hideTests, tests]);
   const ids = useMemo(
     () =>
       current
@@ -1342,11 +1367,12 @@ function App({ review }: { review: Review }) {
     all: false,
     helpers: false,
   });
+  const [lens, setLens] = useState("");
   const [behavior, setBehavior] = useState(false);
   const [questions, showQuestions] = useState(false);
   const [tracing, trace] = useState(false);
   const visibleDone = hideTests ? done.filter((i) => !tests.has(i)) : done;
-  const priorLinks = useMemo(() => index(atBase(files)), [files]);
+
   const affected = useMemo(
     () =>
       consumers(files, priorLinks, allLinks, sel).filter(
@@ -1828,6 +1854,7 @@ function App({ review }: { review: Review }) {
             </button>
           ))}
         </div>
+        {!questions && !tracing && !wide && <Lens value={lens} set={setLens} />}
         <b>{review.title}</b>
         <small>
           <em>
@@ -1932,16 +1959,7 @@ function App({ review }: { review: Review }) {
           )}
           {!wide && side && <Divider side="left" />}
           {!wide && (
-            <LogicGuide
-              files={files}
-              changes={questions || tracing ? [] : changes}
-              links={links}
-              open={(i, l) => {
-                if (behavior) open(i, l);
-                else focusFile(i, l);
-                repeatJump((n) => n + 1);
-              }}
-            >
+            <LogicGuide files={files} changes={changes} filter={lens}>
               <CameraContext.Provider value={camera}>
                 <ReactFlowProvider
                   key={
@@ -2039,7 +2057,7 @@ function App({ review }: { review: Review }) {
                     <ClusterMap
                       cluster={current}
                       files={files}
-                      links={links}
+                      links={graphLinks}
                       select={sel}
                       hover={hover}
                       setHover={setHover}

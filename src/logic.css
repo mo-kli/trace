@@ -5,40 +5,6 @@
 .guidedGraph > section {
   min-height: 0;
 }
-.logicGuide,
-.guideStep {
-  display: flex;
-  align-items: center;
-  font-size: 12px;
-  gap: 3px;
-}
-.logicGuide {
-  background: #172536;
-  border-bottom: 1px solid #384861;
-  padding: 6px;
-  min-height: 65px;
-}
-.logicGuide.collapsed {
-  min-height: 0;
-  justify-content: space-between;
-  padding: 1px 6px;
-}
-.logicGuide button {
-  gap: 4px;
-  padding: 5px;
-}
-.logicGuide .guideStart,
-.guideEdit strong {
-  color: #ffd184;
-}
-.guideEdit {
-  flex: 1;
-  min-width: 0;
-  display: grid;
-  grid-template-columns: 1fr;
-  text-align: left;
-}
-.guideEdit strong,
 .logicPair em,
 .logicPair i {
   display: block;
@@ -51,38 +17,6 @@
   min-width: 0;
   display: block;
   font: 12px/1.45 monospace;
-}
-.guideStep {
-  color: #b4c6de;
-  font-variant-numeric: tabular-nums;
-}
-.logicFlag {
-  position: absolute;
-  top: -12px;
-  left: -9px;
-  z-index: 3;
-  display: block;
-  background: #ffd184;
-  color: #1b2230;
-  border-radius: 20px;
-  box-shadow:
-    0 0 0 3px #142032,
-    0 0 15px #ffc66075;
-  font: bold 16px/26px system-ui;
-  min-width: 33px;
-  text-align: center;
-  cursor: pointer;
-}
-.islandTitle .logicFlag {
-  position: static;
-  font-size: 12px;
-  line-height: 20px;
-  box-shadow: none;
-}
-.branch .logicFlag {
-  font-size: 20px;
-  line-height: 32px;
-  min-width: 42px;
 }
 .behaviorCard .logicPair {
   font-size: 11px;
@@ -98,11 +32,6 @@
   opacity: 1;
 }
 
-.behaviorCard.hotNode {
-  box-shadow:
-    0 0 0 2px #ffc573,
-    0 0 25px #ffc57344;
-}
 .phaseTabs {
   display: flex;
   background: #101824;
@@ -123,7 +52,69 @@
   border-left-width: 5px;
   border-left-style: solid;
 }
-.branch .behaviorCard .logicFlag {
-  color: #172230;
-  font: bold 18px/30px system-ui;
+.logicLens {
+  background: #152332;
+  border: 1px solid #35485e;
+  border-radius: 6px;
+  color: #c3d5eb;
+  padding: 6px;
+  font-size: 12px;
+}
+.logicLens:has(option:not(:first-child):checked) {
+  color: #ffd184;
+  border-color: #967340;
+}
+.guidedGraph :is(.card, .behaviorCard, .island) {
+  position: relative;
+}
+.guidedGraph .signalBand {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  bottom: 0;
+  left: 34%;
+  width: 32%;
+  height: 4px;
+  overflow: visible;
+  pointer-events: auto;
+  border-radius: 3px;
+  box-shadow: 0 0 10px #ffbd6155;
+  z-index: 2;
+}
+.guidedGraph .signalBand svg {
+  color: #ffd184;
+  background: #192637;
+  border-radius: 4px;
+  padding: 1px;
+  flex-shrink: 0;
+  margin-bottom: 8px;
+}
+.guidedGraph .signalBand.filtered {
+  width: 80%;
+  left: 10%;
+  box-shadow: 0 0 12px #ffc164;
+}
+.guidedGraph
+  :is(.card, .summary, .behaviorCard, .island, .branch):has(> .noSignal),
+.island:has(> .islandTitle > .noSignal) {
+  opacity: 0.36;
+}
+.guidedGraph
+  :is(.card, .summary, .behaviorCard, .island, .branch):hover:has(.noSignal) {
+  opacity: 1;
+}
+.affected {
+  outline: 2px solid #80bfff;
+  border-radius: 11px;
+  box-shadow: 0 0 10px #68b4ff33;
+}
+.noSignal {
+  display: none;
+}
+.guidedGraph .behaviorCard.distant .signalBand svg,
+.guidedGraph .behaviorCard.tiny .signalBand svg {
+  width: 26px;
+  height: 26px;
+  margin-bottom: 16px;
 }

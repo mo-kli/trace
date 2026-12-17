@@ -1,4 +1,5 @@
-import { Flag } from "./LogicGuide";
+import { dependents, edgeTint } from "./logic";
+import { Signals } from "./LogicGuide";
 import { useCamera } from "./camera";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { sceneZoom, windowBounds, sameBounds, intersects } from "./viewport";
@@ -251,6 +252,10 @@ function Scene({
       b.y + 80 * z,
     );
   });
+  const impact = useMemo(
+    () => dependents(hover === null ? undefined : active, edges),
+    [edges, hover, active],
+  );
   const highlighted = new Set<Branch>();
   const wires = edges.map(({ a, b, count, label, route }) => {
     const near = a === active || b === active;
@@ -282,18 +287,14 @@ function Scene({
       behavior && a.files.length === 1 && b.files.length === 1
         ? behavior.proof(a.hub, b.hub)
         : undefined;
-    const tint =
-      behavior && count === 1
-        ? label.startsWith("+")
-          ? "#54deb9"
-          : label.startsWith("−")
-            ? "#ff8497"
-            : undefined
-        : undefined;
+    const tint = edgeTint(label);
+    const traced = impact.has(a) && impact.has(b);
     return (
       <g
         key={a.hub + "-" + b.hub}
-        opacity={near ? 1 : active ? (behavior && tint ? 0.68 : 0.2) : 0.88}
+        opacity={
+          near || traced ? 1 : active ? (tint ? 0.68 : 0.2) : tint ? 1 : 0.66
+        }
       >
         <path
           d={path}
@@ -309,12 +310,14 @@ function Scene({
               ? tint
               : near
                 ? "#62dcb7"
-                : feature?.shared(b.hub)
-                  ? "#ffcd70"
-                  : "#7597bb"
+                : traced
+                  ? "#8bcaff"
+                  : feature?.shared(b.hub)
+                    ? "#ffcd70"
+                    : "#7597bb"
           }
           vectorEffect="non-scaling-stroke"
-          strokeWidth={weight(count) + (near ? 0.85 : 0)}
+          strokeWidth={weight(count) + (near || tint ? 0.85 : 0)}
           markerEnd={near ? "url(#activeArrow)" : "url(#arrow)"}
         />
         {proof && (
@@ -482,9 +485,11 @@ function Scene({
                       "branch nopan " +
                       (active === b
                         ? "lit"
-                        : highlighted.has(b)
-                          ? "linked"
-                          : "")
+                        : impact.has(b)
+                          ? "affected"
+                          : highlighted.has(b)
+                            ? "linked"
+                            : "")
                     }
                     style={{
                       left: b.x,
@@ -496,7 +501,7 @@ function Scene({
                     onClick={open}
                   >
                     {!feature && group && (
-                      <Flag files={b.files.map((id) => files[id])} />
+                      <Signals files={b.files.map((id) => files[id])} />
                     )}
                     {behavior ? (
                       group ? (
@@ -528,7 +533,15 @@ function Scene({
           </ViewportPortal>
         </ReactFlow>
         {hover !== null && active && (
-          <div className="pathHint">{files[hover].path}</div>
+          <div className="pathHint">
+            {files[hover].path}
+            {impact.size > 0
+              ? " · " +
+                impact.size +
+                " potential dependent" +
+                (impact.size === 1 ? "" : "s")
+              : ""}
+          </div>
         )}
         {behavior ? (
           <div className="legend behaviorKey">
