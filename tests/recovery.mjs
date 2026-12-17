@@ -110,3 +110,32 @@ test("composition resolves calls through an assigned receiver", () => {
   g.symbols = [cls("Planner"), fn("plan")];
   assert.equal(analyze([f, g], [[0, 1]]).edges[0].target, "plan");
 });
+test("small imported leaf helpers yield to decisions and library boundaries", () => {
+  const a = file("first", [["rounding", 0, 3]]),
+    b = file("second", [["rounding", 0, 4]]);
+  const helper = file("rounding");
+  const graph = () =>
+    analyze(
+      [a, b, helper],
+      [
+        [0, 2],
+        [1, 2],
+      ],
+    ).nodes[2];
+  assert.equal(graph().role, "Shared helper");
+  helper.calls = [["dot", 0, 3, "np.dot"]];
+  assert.equal(graph().role, "Function");
+  helper.aliases = [["np", "numpy"]];
+  assert.equal(graph().role, "Library call");
+  assert.equal(graph().libraries.get("numpy.dot"), 3);
+  helper.symbols[0].decisions = 1;
+  assert.equal(graph().role, "Decision");
+});
+test("a package inside the indexed checkout is not a library even with unresolved calls", () => {
+  const a = file("run", [["read", 0, 3, "sdk.read"]]);
+  a.aliases = [["sdk", "sdk"]];
+  assert.equal(
+    analyze([a, file("module/sdk/reader")]).nodes[0].libraries.size,
+    0,
+  );
+});

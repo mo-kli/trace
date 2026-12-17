@@ -29,12 +29,25 @@ fn walk(
     topics: &mut Vec<Value>,
     imports: &mut Vec<String>,
     accesses: &mut Vec<Value>,
+    aliases: &mut Vec<(String, String)>,
 ) {
     if depth > 256 {
         return;
     }
     let raw = || &s[n.byte_range()];
     match n.kind() {
+        "if_statement"
+        | "elif_clause"
+        | "match_statement"
+        | "switch_statement"
+        | "conditional_expression"
+        | "for_statement"
+        | "for_range_loop"
+        | "while_statement" => {
+            if let Some(i) = caller {
+                out[i]["decisions"] = json!(out[i]["decisions"].as_u64().unwrap_or(0) + 1);
+            }
+        }
         "assignment" | "field_declaration" => {
             let pair = if n.kind() == "assignment" {
                 n.child_by_field_name("left").zip(
@@ -100,7 +113,19 @@ fn walk(
                 } else {
                     "."
                 };
-                imports.push(format!("{module}{separator}{}", &s[name.byte_range()]));
+                let path = format!("{module}{separator}{}", &s[name.byte_range()]);
+                let alias = entry
+                    .child_by_field_name("alias")
+                    .map(|a| &s[a.byte_range()]);
+                let raw = &s[name.byte_range()];
+                let local = alias.unwrap_or_else(|| raw.split('.').next().unwrap_or(raw));
+                let binding = if module.is_empty() && alias.is_none() {
+                    local
+                } else {
+                    &path
+                };
+                aliases.push((local.into(), binding.into()));
+                imports.push(path);
             }
         }
         "class_definition" | "class_specifier" | "struct_specifier" | "function_definition" => {
@@ -192,6 +217,7 @@ fn walk(
             topics,
             imports,
             accesses,
+            aliases,
         )
     }
 }
@@ -206,6 +232,7 @@ fn analyze_blob(path: &str, s: &str, ros: &Regex, compare: bool) -> Value {
     let mut topics = vec![];
     let mut imports = vec![];
     let mut accesses = vec![];
+    let mut aliases = vec![];
     if path.ends_with(".msg") {
         for (i, l) in s.lines().enumerate() {
             let mut parts = l.split('#').next().unwrap().split_whitespace();
@@ -238,10 +265,11 @@ fn analyze_blob(path: &str, s: &str, ros: &Regex, compare: bool) -> Value {
                 &mut topics,
                 &mut imports,
                 &mut accesses,
+                &mut aliases,
             )
         }
     }
-    json!({"symbols":symbols,"calls":calls,"topics":topics,"accesses":if topics.is_empty(){vec![]}else{accesses},"imports":imports,"digest":digest})
+    json!({"symbols":symbols,"calls":calls,"topics":topics,"accesses":if topics.is_empty(){vec![]}else{accesses},"imports":imports,"aliases":aliases,"digest":digest})
 }
 fn main() {
     let args: Vec<_> = env::args().skip(1).filter(|a| a != "review").collect();
@@ -414,6 +442,15 @@ mod tests {
         );
         assert_eq!(v["calls"][0], json!(["transform", 0, 2]));
         assert_eq!(v["symbols"][0]["signature"], "def run(x):");
+    }
+    #[test]
+    fn boundary_evidence() {
+        let v = analyze("a.py", "import numpy as np\nfrom math import sqrt\ndef run(x):\n    if x: return np.dot(x,x)\n", &topic_pattern());
+        assert_eq!(
+            v["aliases"],
+            json!([["np", "numpy"], ["sqrt", "math.sqrt"]])
+        );
+        assert_eq!(v["symbols"][0]["decisions"], 1);
     }
     #[test]
     fn class_receivers() {

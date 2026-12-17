@@ -5,8 +5,9 @@ export type Sym = {
   line: number;
   end?: number;
   signature: string;
+  decisions?: number;
   bodyId?: string;
-  bindings?: [string,string][];
+  bindings?: [string, string][];
 };
 export type FileInfo = {
   path: string;
@@ -15,7 +16,9 @@ export type FileInfo = {
   symbols: Sym[];
   before: Sym[];
   revision?: [string | null, string | null];
-  prior?: Pick<FileInfo, "calls" | "topics" | "imports">;
+  prior?: Pick<FileInfo, "calls" | "topics" | "imports" | "aliases">;
+  aliases?: [string, string][];
+  importance?: number;
   imports?: string[];
   accesses?: [string, number][];
   signals?: string[];

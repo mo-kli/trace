@@ -12,6 +12,8 @@ type Unit = {
   name: string;
   file: number;
   members: Member[];
+  libraries: Map<string, number>;
+  unknown: number;
   kind: string;
 };
 type Connection = {
@@ -54,7 +56,15 @@ function snapshot(input: Input, base: boolean) {
       const id = JSON.stringify([file, kind, name]);
       let unit = units.get(id);
       if (!unit) {
-        unit = { id, file, name, kind, members: [] };
+        unit = {
+          id,
+          file,
+          name,
+          kind,
+          libraries: new Map(),
+          unknown: 0,
+          members: [],
+        };
         units.set(id, unit);
       }
       const prefix = sym.kind + " " + member;
@@ -75,8 +85,21 @@ function snapshot(input: Input, base: boolean) {
         headers.get(e.to)!.push(i);
       }
     }
+  const packages = new Set<string>();
+  files.forEach((f, i) => {
+    if (active(f, i) && f.path.endsWith(".py"))
+      for (const p of f.path.slice(0, -3).split("/")) packages.add(p);
+  });
   files.forEach((f, file) => {
     if (!active(f, file)) return;
+    const aliases = new Map<string, string>();
+    for (const [local, path] of (base && f.status === "Modified" ? f.prior : f)
+      ?.aliases ?? []) {
+      aliases.set(
+        local,
+        aliases.has(local) && aliases.get(local) !== path ? "" : path,
+      );
+    }
     const imported = new Set<number>();
     for (const e of graph[file])
       if (
@@ -140,7 +163,22 @@ function snapshot(input: Input, base: boolean) {
       if (i === null || !entries[i]) continue;
       const origin = entries[i],
         target = resolve(raw ?? key, origin.unit);
-      if (!target) continue;
+      if (!target) {
+        const expression = raw ?? key;
+        const binding = aliases.get(expression.split(".")[0]);
+        const external =
+          binding &&
+          !binding.startsWith(".") &&
+          !packages.has(binding.split(".")[0]);
+        if (external || expression.startsWith("std::")) {
+          const label = external
+            ? binding + expression.slice(expression.split(".")[0].length)
+            : expression;
+          if (!origin.unit.libraries.has(label))
+            origin.unit.libraries.set(label, line);
+        } else origin.unit.unknown++;
+        continue;
+      }
       function connect(a: Target, b: Target, kind: Connection["kind"]) {
         const from = a.unit.id,
           to = b.unit.id;
@@ -186,6 +224,17 @@ export function recover(input: Input) {
       outgoing.get(e.from)!.add(e.to);
       incoming.add(e.to);
     }
+  const users = new Map<string, Set<string>>(),
+    transfers = new Set<string>();
+  for (const e of edges) {
+    if (e.kind === "passes result") {
+      transfers.add(e.from);
+      transfers.add(e.to);
+      continue;
+    }
+    if (!users.has(e.to)) users.set(e.to, new Set());
+    users.get(e.to)!.add(e.from);
+  }
   const nodes = [...new Set([...now.units.keys(), ...old.units.keys()])].map(
     (id) => {
       const a = old.units.get(id),
@@ -220,15 +269,56 @@ export function recover(input: Input) {
             ? "Modified"
             : "Stable";
       const degree = outgoing.get(id)?.size ?? 0;
-      const role =
-        degree >= 2
+      const callers = users.get(id)?.size ?? 0;
+      const decisions = u.members.reduce(
+        (n, m) => n + (m.sym.decisions ?? 0),
+        0,
+      );
+      const size = u.members.reduce(
+        (n, m) => n + 1 + (m.sym.end ?? m.sym.line) - m.sym.line,
+        0,
+      );
+      const helper =
+        u.kind === "Function" &&
+        callers >= 2 &&
+        degree === 0 &&
+        !decisions &&
+        !u.libraries.size &&
+        !u.unknown &&
+        size <= 8 &&
+        !transfers.has(id);
+      const role = /^(main|__main__)$/.test(u.name)
+        ? "Entry point"
+        : degree >= 2
           ? "Orchestrator"
-          : /^(main|__main__)$/.test(u.name)
-            ? "Entry point"
-            : degree && !incoming.has(id)
-              ? "Root caller"
-              : u.kind;
-      return { ...u, role, delta, members };
+          : decisions
+            ? "Decision"
+            : u.libraries.size
+              ? "Library call"
+              : helper
+                ? "Shared helper"
+                : degree && !incoming.has(id)
+                  ? "Root caller"
+                  : u.kind;
+      const importance = helper
+        ? 0.14
+        : degree >= 2 || decisions || transfers.has(id)
+          ? 1
+          : u.libraries.size
+            ? 0.92
+            : u.kind === "Class" && u.members.length === 1
+              ? 0.32
+              : 0.64;
+      return {
+        ...u,
+        role,
+        delta,
+        members,
+        decisions,
+        callers,
+        degree,
+        importance,
+      };
     },
   );
   return { nodes, edges };
