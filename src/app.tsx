@@ -1,7 +1,7 @@
 import { Picker } from "./Picker";
 import { api, setSession } from "./session";
 import type { ReviewQuestion } from "./groups";
-import { Features } from "./Features";
+import { QuestionMap } from "./QuestionMap";
 import { Checkpoint } from "./Checkpoint";
 import { atBase, consumers } from "./architecture";
 import { Groups } from "./Groups";
@@ -1334,13 +1334,8 @@ function App({ review }: { review: Review }) {
       return next;
     });
   }
-  const [overlay, showOverlay] = useState(false);
-  function switchOverlay(enable: boolean) {
-    updateFeatures({ query: "", page: 0 });
-    showOverlay(enable);
-  }
-  const [featureView, updateFeatures] = useState({ query: "", page: 0 });
-  const [features, showFeatures] = useState(false);
+  const [questionView, updateQuestions] = useState({ query: "", page: 0 });
+  const [questions, showQuestions] = useState(false);
   const [tracing, trace] = useState(false);
   const visibleDone = hideTests ? done.filter((i) => !tests.has(i)) : done;
   const priorLinks = useMemo(() => index(atBase(files)), [files]);
@@ -1359,7 +1354,7 @@ function App({ review }: { review: Review }) {
     remember();
     const hiding = !hideTests;
     setHideTests(hiding);
-    updateFeatures({ query: "", page: 0 });
+    updateQuestions({ query: "", page: 0 });
     setHover(null);
     const next = hiding ? filtered : { changes: allChanges, links: allLinks };
     let target = sel;
@@ -1390,9 +1385,9 @@ function App({ review }: { review: Review }) {
   }
   function open(i: number, l = 0, recenter = false) {
     if (window.innerWidth <= 1000) toggle(false);
-    showFeatures(false);
+    showQuestions(false);
     trace(false);
-    if (sel !== i || l !== line || overview || current || tracing || features)
+    if (sel !== i || l !== line || overview || current || tracing || questions)
       remember();
     pick(i);
     jump(l);
@@ -1439,10 +1434,8 @@ function App({ review }: { review: Review }) {
   const route =
     Number(hideTests) +
     ":" +
-    (features
-      ? overlay
-        ? "questions"
-        : "features"
+    (questions
+      ? "questions"
       : overview
         ? "all"
         : current
@@ -1462,9 +1455,9 @@ function App({ review }: { review: Review }) {
       context,
       depth,
       tracing,
-      features,
-      featureView,
-      overlay,
+      questions,
+      questionView,
+
       hideTests,
       wide,
       route,
@@ -1498,9 +1491,9 @@ function App({ review }: { review: Review }) {
     showContext(v.context);
     changeDepth(v.depth);
     trace(v.tracing);
-    showFeatures(v.features);
-    updateFeatures(v.featureView);
-    showOverlay(v.overlay);
+    showQuestions(v.questions);
+    updateQuestions(v.questionView);
+
     setHideTests(v.hideTests);
     expand(v.wide);
     setHover(null);
@@ -1529,13 +1522,13 @@ function App({ review }: { review: Review }) {
       if (e.key === "n") nextReview();
       if (e.key === "?") show(true);
       if (e.key === "o" && changes.length) {
-        showFeatures(false);
+        showQuestions(false);
         trace(false);
         setOverview(!overview);
         expand(false);
       }
       if (e.key === "f") {
-        showFeatures(false);
+        showQuestions(false);
         trace(false);
         center(sel);
         mapCluster(false);
@@ -1761,13 +1754,13 @@ function App({ review }: { review: Review }) {
           load={(q) => {
             loadProposal(q);
             setChecked(new Set());
-            switchOverlay(true);
+            updateQuestions({query:"",page:0});
             cameras.current.delete(Number(hideTests) + ":questions");
           }}
           graph={() => {
             remember();
-            switchOverlay(true);
-            showFeatures(true);
+            updateQuestions({query:"",page:0});
+            showQuestions(true);
             expand(false);
             trace(false);
             setHover(null);
@@ -1799,18 +1792,6 @@ function App({ review }: { review: Review }) {
       <div className="heading">
         <button title="Toggle sidebar" onClick={() => toggle(!side)}>
           <PanelLeft />
-        </button>
-        <button
-          aria-pressed={features && !tracing}
-          onClick={() => {
-            remember();
-            showFeatures(tracing || !features);
-            expand(false);
-            trace(false);
-            setHover(null);
-          }}
-        >
-          Features
         </button>
         <b>{review.title}</b>
         <small>
@@ -1943,22 +1924,20 @@ function App({ review }: { review: Review }) {
                     }}
                     leave={() => trace(false)}
                   />
-                ) : features ? (
-                  <Features
+                ) : questions ? (
+                  <QuestionMap
                     {...{
                       proposal,
                       checked,
                       toggleCheck,
-                      overlay,
-                      switchOverlay,
                     }}
                     hidden={hideTests ? tests : noFiles}
-                    {...featureView}
-                    update={(query, page) => updateFeatures({ query, page })}
-                    {...{ files, changes, select: sel, line, hover, setHover }}
+                    {...questionView}
+                    update={(query, page) => updateQuestions({ query, page })}
+                    {...{ files, select: sel, line, hover, setHover }}
                     leave={() => {
                       remember();
-                      showFeatures(false);
+                      showQuestions(false);
                     }}
                     go={(i, offset, sourceLine = 0) => {
                       remember();

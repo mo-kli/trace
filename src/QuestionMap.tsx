@@ -1,24 +1,17 @@
-/// <reference types="vite/client" />
-import { api } from "./session";
+import { displayName, type Unit } from "./features";
 import { useEffect, useMemo, useState } from "react";
 import { ClusterMap } from "./ClusterMap";
 import { featureMap } from "./featureMap";
-import WorkerFactory from "./features.worker?worker&inline";
-import { displayName, type Feature, type Unit } from "./features";
 import type { FileInfo } from "./model";
 
-const cache = new WeakMap<number[], Feature[]>();
 import { questionGraph } from "./questionGraph";
 import type { ProposalState } from "./Groups";
 type Props = ProposalState & {
-  overlay: boolean;
-  switchOverlay: (enable: boolean) => void;
   hidden: Set<number>;
   query: string;
   page: number;
   update: (q: string, p: number) => void;
   files: FileInfo[];
-  changes: number[];
   select: number;
   line: number;
   go: (i: number, offset: number, line?: number) => void;
@@ -26,44 +19,27 @@ type Props = ProposalState & {
   hover: number | null;
   setHover: (i: number | null) => void;
 };
-export function Features(props: Props) {
-  const { changes, files, go, leave, select, line, hover, setHover } = props;
-  const [baseRows, set] = useState(() => cache.get(changes));
+export function QuestionMap(props: Props) {
+  const {
+    files,
+    go,
+    leave,
+    select,
+    line,
+    hover,
+    setHover,
+    query,
+    update,
+    proposal,
+    hidden,
+    checked,
+    toggleCheck,
+  } = props;
   const [point, pointAt] = useState<Unit>();
-  const [progress, report] = useState(0);
-  const { query, page, update } = props;
-  useEffect(() => {
-    if (baseRows) return;
-    let worker: Worker;
-    try {
-      worker = new WorkerFactory();
-      worker.onmessage = ({ data }) => {
-        if (data.rows) {
-          cache.set(changes, data.rows);
-          set(data.rows);
-        } else report(data.failed ? -1 : data.done);
-      };
-      worker.onerror = () => report(-1);
-      worker.postMessage({
-        base: location.origin + api,
-        files: changes.map((i) => {
-          const { path, status, symbols, before } = files[i];
-          return [i, { path, status, symbols, before }];
-        }),
-      });
-    } catch {
-      report(-1);
-    }
-    return () => worker.terminate();
-  }, [changes, files, baseRows]);
-  const { overlay, proposal, hidden, checked, toggleCheck } = props;
   const [active, focus] = useState<number>();
   const rows = useMemo(
-    () =>
-      overlay && proposal && baseRows
-        ? questionGraph(proposal, baseRows, files, hidden)
-        : baseRows,
-    [overlay, proposal, baseRows, files, hidden],
+    () => questionGraph(proposal ?? [], [], files, hidden),
+    [proposal, files, hidden],
   );
   const count = useMemo(() => {
     const counts = new Map<Unit, number>();
@@ -93,11 +69,10 @@ export function Features(props: Props) {
   function pick(i: number) {
     const u = map.units[i];
     if (u.question !== undefined) focus(u.question);
-    else go(u.file, u.offset, overlay ? u.line : 0);
+    else go(u.file, u.offset, u.line);
   }
   const selected = map.units.findIndex(
-    (u) =>
-      u.file === select && (overlay ? u.line === line : u.offset === -line),
+    (u) => u.file === select && u.line === line,
   );
   function card(u: Unit, top: number, x: number) {
     const shared = count.get(u) ?? 0;
@@ -122,8 +97,7 @@ export function Features(props: Props) {
           <span>{u.sample}</span>
         </button>
       );
-    const selected =
-      u.file === select && line === (overlay ? u.line : -u.offset);
+    const selected = u.file === select && line === u.line;
     return (
       <button
         key={x + ":" + top}
@@ -153,8 +127,7 @@ export function Features(props: Props) {
         </small>
         <b>{displayName(u)}</b>
         <span>
-          {files[u.file].path.split("/").pop()}{" "}
-          {u.line > 0 && (overlay || u.add ? "L" : "old L") + u.line}
+          {files[u.file].path.split("/").pop()} {u.line > 0 && "L" + u.line}
         </span>
         <code>{u.sample}</code>
       </button>
@@ -166,17 +139,8 @@ export function Features(props: Props) {
       <button className="mode" onClick={leave}>
         ← Graph
       </button>
-      {proposal && (
-        <button
-          className="mode"
-          aria-pressed={overlay}
-          onClick={() => props.switchOverlay(!overlay)}
-        >
-          {overlay ? "Inferred links" : "MCP checks"}
-        </button>
-      )}
       <input
-        aria-label="Filter features"
+        aria-label="Filter checks"
         placeholder="Symbol or path"
         value={query}
         onChange={(e) => {
@@ -189,19 +153,13 @@ export function Features(props: Props) {
     return (
       <section>
         <header className="graphBar">{tools}</header>
-        <p>
-          {rows
-            ? "No matching changes. Check search and hidden tests."
-            : progress < 0
-              ? "Could not load changes. Reopen Features to retry."
-              : "Reading changes · " + progress + " / " + changes.length}
-        </p>
+        <p>No matching checks. Check search and hidden tests.</p>{" "}
       </section>
     );
   return (
     <section className="featureGraph">
       <header className="graphBar">{tools}</header>
-      {overlay && active !== undefined && proposal?.[active] && (
+      {active !== undefined && proposal?.[active] && (
         <div className="questionPanel">
           <strong>{proposal[active].title}</strong>
           <p>{proposal[active].check}</p>
