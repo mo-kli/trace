@@ -20,6 +20,14 @@ import { FileInfo, index, basename } from "./model";
 export type Cluster = { members: number[]; number: number };
 type Props = {
   feature?: {
+    behavior?: {
+      proof: (
+        a: number,
+        b: number,
+      ) => { title: string; open: () => void } | undefined;
+      jump?: { id: number };
+      summary: (i: number, group: number[], tiny: boolean) => React.ReactNode;
+    };
     title: (i: number) => string;
     tools: React.ReactNode;
     shared: (i: number) => boolean;
@@ -53,8 +61,14 @@ export function ClusterMap(props: Props) {
     links,
   } = props;
   const input = useMemo(
-    () => ({ members, files, links, compact: !!props.feature }),
-    [members, files, links],
+    () => ({
+      members,
+      files,
+      links,
+      behavior: !!props.feature?.behavior,
+      compact: !!props.feature && !props.feature.behavior,
+    }),
+    [members, files, links, !!props.feature, !!props.feature?.behavior],
   );
   const { ready, queue } = useClusterScene(input);
   if (!ready)
@@ -192,6 +206,10 @@ function Scene({
     }
     prev.current = select;
   }, [select]);
+  const behavior = feature?.behavior;
+  useEffect(() => {
+    if (behavior?.jump) locate(behavior.jump.id, 1.35);
+  }, [behavior?.jump]);
   const { stats, aggregate, branches } = layout;
   const { nodes, owners, edges } = useMemo(() => {
     const nodes = partition.nodes.map((id) => branches[id]);
@@ -226,10 +244,10 @@ function Scene({
     );
   });
   const highlighted = new Set<Branch>();
-  const wires = edges.map(({ a, b, count, label }) => {
+  const wires = edges.map(({ a, b, count, label, route }) => {
     const near = a === active || b === active;
     if (near) highlighted.add(a === active ? b : a);
-    if (!intersects(view, a.x, a.y, b.x, b.y)) return null;
+    if (!route && !intersects(view, a.x, a.y, b.x, b.y)) return null;
     const dx = b.x - a.x,
       dy = b.y - a.y;
     const vertical = Math.abs(dy) > 0.45 * Math.abs(dx);
@@ -240,31 +258,77 @@ function Scene({
       v = b.y - (vertical ? side * 67 * scale(b) : 0);
     const mx = (x + u) / 2,
       my = (y + v) / 2;
-    const path = vertical
-      ? `M${x} ${y} C${x} ${my} ${u} ${my} ${u} ${v}`
-      : `M${x} ${y} C${mx} ${y} ${mx} ${v} ${u} ${v}`;
+    const path = route
+      ? route.points.map((p, i) => (i ? "L" : "M") + p.x + " " + p.y).join(" ")
+      : vertical
+        ? `M${x} ${y} C${x} ${my} ${u} ${my} ${u} ${v}`
+        : `M${x} ${y} C${mx} ${y} ${mx} ${v} ${u} ${v}`;
     const caption =
-      count > 1 ? String(count) : near && zoom > 0.48 ? label.slice(0, 22) : "";
+      count > 1
+        ? String(count)
+        : (near || (behavior && edges.length < 15)) &&
+            zoom > (route?.points ? 0.31 : 0.48)
+          ? (behavior ? label.split(", ")[0] : label).slice(0, 22)
+          : "";
+    const proof =
+      behavior && a.files.length === 1 && b.files.length === 1
+        ? behavior.proof(a.hub, b.hub)
+        : undefined;
+    const tint =
+      behavior && count === 1
+        ? label.startsWith("+")
+          ? "#54deb9"
+          : label.startsWith("−")
+            ? "#ff8497"
+            : undefined
+        : undefined;
     return (
-      <g key={a.hub + "-" + b.hub} opacity={near ? 1 : active ? 0.2 : 0.8}>
+      <g
+        key={a.hub + "-" + b.hub}
+        opacity={near ? 1 : active ? (behavior && tint ? 0.68 : 0.2) : 0.88}
+      >
         <path
           d={path}
           fill="none"
-          strokeDasharray={feature && label === "context" ? "5 4" : undefined}
+          strokeDasharray={
+            (feature && label === "context") ||
+            (behavior && count === 1 && label.split(", ")[0].endsWith("result"))
+              ? "5 4"
+              : undefined
+          }
           stroke={
-            near ? "#62dcb7" : feature?.shared(b.hub) ? "#ffcd70" : "#7597bb"
+            tint
+              ? tint
+              : near
+                ? "#62dcb7"
+                : feature?.shared(b.hub)
+                  ? "#ffcd70"
+                  : "#7597bb"
           }
           vectorEffect="non-scaling-stroke"
           strokeWidth={weight(count) + (near ? 0.85 : 0)}
           markerEnd={near ? "url(#activeArrow)" : "url(#arrow)"}
         />
+        {proof && (
+          <path
+            className="nopan"
+            d={path}
+            fill="none"
+            stroke="transparent"
+            strokeWidth={12 / zoom}
+            style={{ pointerEvents: "stroke", cursor: "pointer" }}
+            onClick={proof.open}
+          >
+            <title>{proof.title}</title>
+          </path>
+        )}
         {caption &&
           (near || (count > 1 && edges.length < 75) || edges.length < 25) && (
             <text
-              x={(x + u) / 2}
-              y={(y + v) / 2}
+              x={route?.x ?? (x + u) / 2}
+              y={route?.y ?? (y + v) / 2}
               textAnchor="middle"
-              fill="#d2e6ff"
+              fill={tint ?? "#d2e6ff"}
               stroke="#101822"
               strokeWidth={5 / zoom}
               paintOrder="stroke"
@@ -326,7 +390,7 @@ function Scene({
           nodes={[]}
           edges={[]}
           onInit={async () => {
-            if (camera.initial && !feature)
+            if (camera.initial && (!feature || behavior))
               await flow.setViewport(camera.initial);
             else await fit(0);
             setFitted(true);
@@ -423,7 +487,13 @@ function Scene({
                     onMouseLeave={() => pointer.hover(null)}
                     onClick={open}
                   >
-                    {feature && !group && zoom >= 0.5 ? (
+                    {behavior ? (
+                      group ? (
+                        behavior.summary(i, b.files, zoom * scale(b) < 0.49)
+                      ) : (
+                        card(i, detail, show)
+                      )
+                    ) : feature && !group && zoom >= 0.5 ? (
                       card(i, detail, show)
                     ) : !group && zoom >= 0.5 && detail < 0.5 ? (
                       <button className="travelName">
@@ -449,57 +519,64 @@ function Scene({
         {hover !== null && active && (
           <div className="pathHint">{files[hover].path}</div>
         )}
-        <div className="legend mapKey">
-          <button aria-expanded={keyOpen} onClick={() => showKey(!keyOpen)}>
-            {hover !== null && active && hovered ? (
-              <>
-                {basename(files[hover])} ·{" "}
-                {active.files.length > 1
-                  ? active.files.length + (feature ? " units" : " files")
-                  : hovered.mix[0][0]}{" "}
-                · <em>+{hovered.add}</em> <i>−{hovered.del}</i>
-              </>
-            ) : (
-              nodes.length +
-              " nodes · " +
-              members.length +
-              (feature ? " units" : " files")
-            )}{" "}
-            · Key {keyOpen ? "−" : "+"}
-          </button>
-          {keyOpen && (
-            <div className="keyBody">
-              {keyStats.mix.map(([key, n]) => (
-                <span key={key}>
-                  <TypeMark kind={key} />
-                  {key}
-                  <b>{n}</b>
-                </span>
-              ))}
-              <hr />
-              {keyStats.roles.length > 0 && (
+        {behavior ? (
+          <div className="legend behaviorKey">
+            {members.length} symbols · <em>+ New</em> <i>− Removed</i> · Dashed
+            = result passed
+          </div>
+        ) : (
+          <div className="legend mapKey">
+            <button aria-expanded={keyOpen} onClick={() => showKey(!keyOpen)}>
+              {hover !== null && active && hovered ? (
                 <>
-                  Roles · included above
-                  {keyStats.roles.map(([key, n]) => (
-                    <span key={key}>
-                      <TypeMark kind={key} />
-                      {key}
-                      <b>{n}</b>
-                    </span>
-                  ))}
-                  <hr />
+                  {basename(files[hover])} ·{" "}
+                  {active.files.length > 1
+                    ? active.files.length + (feature ? " units" : " files")
+                    : hovered.mix[0][0]}{" "}
+                  · <em>+{hovered.add}</em> <i>−{hovered.del}</i>
                 </>
-              )}
-              Top stripe shows file types. Test and ROS roles can overlap. +N
-              counts additional categories.
-              <p>
-                Bottom bar shows edited lines on a log scale. <em>Added</em> ·{" "}
-                <i>Removed</i>
-              </p>
-              Thicker arrows connect more file pairs.
-            </div>
-          )}
-        </div>
+              ) : (
+                nodes.length +
+                " nodes · " +
+                members.length +
+                (feature ? " units" : " files")
+              )}{" "}
+              · Key {keyOpen ? "−" : "+"}
+            </button>
+            {keyOpen && (
+              <div className="keyBody">
+                {keyStats.mix.map(([key, n]) => (
+                  <span key={key}>
+                    <TypeMark kind={key} />
+                    {key}
+                    <b>{n}</b>
+                  </span>
+                ))}
+                <hr />
+                {keyStats.roles.length > 0 && (
+                  <>
+                    Roles · included above
+                    {keyStats.roles.map(([key, n]) => (
+                      <span key={key}>
+                        <TypeMark kind={key} />
+                        {key}
+                        <b>{n}</b>
+                      </span>
+                    ))}
+                    <hr />
+                  </>
+                )}
+                Top stripe shows file types. Test and ROS roles can overlap. +N
+                counts additional categories.
+                <p>
+                  Bottom bar shows edited lines on a log scale. <em>Added</em> ·{" "}
+                  <i>Removed</i>
+                </p>
+                Thicker arrows connect more file pairs.
+              </div>
+            )}
+          </div>
+        )}
         <div className="tools">
           <button title="Zoom out" onClick={() => flow.zoomOut()}>
             <Minus />

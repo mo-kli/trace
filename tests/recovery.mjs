@@ -139,3 +139,52 @@ test("a package inside the indexed checkout is not a library even with unresolve
     0,
   );
 });
+import { behavioralGraph } from "../src/behaviorGraph.ts";
+test("changed leaf with imported aliases reports both library calls", () => {
+  const f = file("measure", [["mean", 0, 3, "np.mean"]]);
+  f.status = "Modified";
+  f.before = [fn("measure", "old")];
+  f.aliases = [["np", "numpy"]];
+  f.prior = { aliases: f.aliases, calls: [["median", 0, 3, "np.median"]] };
+  const [n] = analyze([f]).nodes;
+  assert.deepEqual(n.addedLibraries, ["numpy.mean"]);
+  assert.deepEqual(n.removedLibraries, ["numpy.median"]);
+});
+test("one file can expand to several behaviors without multiplying its line count", () => {
+  const f = file("run", [["check", 0, 4]]);
+  f.status = "Added";
+  f.symbols.push(fn("check"));
+  const m = behavioralGraph(analyze([f]), [f], false, false);
+  assert.deepEqual(m.byFile.get(0), [0, 1]);
+  assert.equal(m.evidence.get("0-1")[0].line, 4);
+  assert.ok(m.projected.every((n) => n.stats === null));
+});
+test("only unchanged helpers with stable edges may be folded", () => {
+  const a = file("a", [["small", 0, 3]]),
+    b = file("b", [["small", 0, 3]]);
+  a.status = "Modified";
+  a.before = [fn("a", "old")];
+  a.prior = { calls: a.calls };
+  const files = [a, b, file("small"), file("unrelated")];
+  const graph = (all = false, helpers = false) =>
+    behavioralGraph(
+      analyze(files, [
+        [0, 2],
+        [1, 2],
+      ]),
+      files,
+      all,
+      helpers,
+    );
+  assert.deepEqual(
+    graph().nodes.map((n) => n.name),
+    ["a"],
+  );
+  assert.equal(graph(false, true).nodes.length, 2);
+  assert.equal(graph(true, true).nodes.length, 4);
+  a.prior.calls = [];
+  assert.deepEqual(
+    graph().nodes.map((n) => n.name),
+    ["a", "b", "small"],
+  );
+});

@@ -60,6 +60,7 @@ export function useClusterScene(input: Input) {
         files,
         links,
         compact: input.compact,
+        behavior: input.behavior,
       });
     } catch {
       fallback();

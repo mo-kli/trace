@@ -199,3 +199,22 @@ Ask the agent to inspect the referenced hunks, combine checks only when the inte
 ### Show MCP checks on the graph
 
 In Groups, load the matching `.groups.json` proposal and select **View on graph**. Purple cards open the question and its session checkmark. The right side opens the proposed source lines, or the file diff for whole-file references. Gold targets are shared across checks by exact file and line. Distinct lines stay independently accessible even inside one function. Hide tests removes hidden targets from the graph. Question completion is shared with Groups and leaves file review marks and Git branches untouched.
+
+### Switch between Files and Behavior
+
+**Files** is the original default graph. **Behavior** reuses its zoomable cluster canvas and code pane. It compares indexed Python and C++ classes and functions without fetching all patches or calling an agent. The initial scope includes edited definitions, changed interaction endpoints and direct neighbors. **All code** includes the other indexed symbols. **Helpers** reveals folded shared utilities in either scope. Hide tests applies to both graphs.
+
+Try the controller fixture after building Trace.
+
+```sh
+trace_bin="$PWD/target/release/trace"
+demo=$(./system-demo.sh)
+(cd "$demo" && "$trace_bin" review main...HEAD)
+```
+
+Select Behavior and follow the dashed arrows. The direct Planner to Motor transfer disappears as Safety takes over validation. Hover a connection between individual symbols to inspect the evidence. Click it for the first matching call site or the file diff for a removed call. Search for Safety and press Enter to zoom to the class. Select a method to open the corresponding source. Press Enter again to cycle through matches.
+
+- Solid links represent inferred calls and construction. Dashed links represent a result used as an argument in a nested call or a simple adjacent assignment and call. A pair can bundle several relationships. Large groups show counts of connected pairs.
+- Coordinators call or construct at least two other graph nodes. Decisions include branches and loops. Likely library calls use Python import bindings outside the indexed packages or explicit C++ std qualifiers. Zoom in to inspect additions and removals. Unknown receivers alone do not count as external calls.
+- A shared helper is a short free function with two or more callers and no detected decisions, library calls, unknown calls, outgoing calls or result transfers. Only stable helpers with stable relationships are folded. Their callers remain reachable through search.
+- Roles are heuristics. The graph folds internal method calls into classes. It can miss aliases, inheritance, dynamic dispatch and longer data flows. Body fingerprints include whitespace and comments. Files without indexed symbols remain accessible through Files.

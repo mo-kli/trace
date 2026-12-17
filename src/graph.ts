@@ -117,6 +117,7 @@ export function changedLines(patch: string) {
 // Use code evidence instead of filename conventions. A shared import-only
 // target remains navigable, but should rarely represent executable behavior.
 export function behavior(f: FileInfo, edges: Links[number]) {
+  if(f.importance!==undefined)return f.importance;
   if (f.signals?.includes("Same syntax tree")) return 0.08;
   if (f.signals?.includes("Decision logic")) return 1;
   if (f.topics.length) return 0.95;

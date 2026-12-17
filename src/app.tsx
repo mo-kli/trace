@@ -1,3 +1,4 @@
+import { BehaviorGraph } from "./BehaviorGraph";
 import { Picker } from "./Picker";
 import { api, setSession } from "./session";
 import type { ReviewQuestion } from "./groups";
@@ -1335,6 +1336,11 @@ function App({ review }: { review: Review }) {
     });
   }
   const [questionView, updateQuestions] = useState({ query: "", page: 0 });
+  const [symbolScope, setSymbolScope] = useState({
+    all: false,
+    helpers: false,
+  });
+  const [behavior, setBehavior] = useState(false);
   const [questions, showQuestions] = useState(false);
   const [tracing, trace] = useState(false);
   const visibleDone = hideTests ? done.filter((i) => !tests.has(i)) : done;
@@ -1436,11 +1442,13 @@ function App({ review }: { review: Review }) {
     ":" +
     (questions
       ? "questions"
-      : overview
-        ? "all"
-        : current
-          ? "cluster" + current.number
-          : "focus" + [focus, depth, context]);
+      : behavior
+        ? "behavior" + Number(symbolScope.all) + Number(symbolScope.helpers)
+        : overview
+          ? "all"
+          : current
+            ? "cluster" + current.number
+            : "focus" + [focus, depth, context]);
   if (!cameras.current.has(route)) cameras.current.set(route, {});
   const camera = cameras.current.get(route)!;
   function snapshot() {
@@ -1456,6 +1464,8 @@ function App({ review }: { review: Review }) {
       depth,
       tracing,
       questions,
+      behavior,
+      symbolScope,
       questionView,
 
       hideTests,
@@ -1491,6 +1501,8 @@ function App({ review }: { review: Review }) {
     showContext(v.context);
     changeDepth(v.depth);
     trace(v.tracing);
+    setSymbolScope(v.symbolScope);
+    setBehavior(v.behavior);
     showQuestions(v.questions);
     updateQuestions(v.questionView);
 
@@ -1522,12 +1534,14 @@ function App({ review }: { review: Review }) {
       if (e.key === "n") nextReview();
       if (e.key === "?") show(true);
       if (e.key === "o" && changes.length) {
+        setBehavior(false);
         showQuestions(false);
         trace(false);
         setOverview(!overview);
         expand(false);
       }
       if (e.key === "f") {
+        setBehavior(false);
         showQuestions(false);
         trace(false);
         center(sel);
@@ -1754,12 +1768,12 @@ function App({ review }: { review: Review }) {
           load={(q) => {
             loadProposal(q);
             setChecked(new Set());
-            updateQuestions({query:"",page:0});
+            updateQuestions({ query: "", page: 0 });
             cameras.current.delete(Number(hideTests) + ":questions");
           }}
           graph={() => {
             remember();
-            updateQuestions({query:"",page:0});
+            updateQuestions({ query: "", page: 0 });
             showQuestions(true);
             expand(false);
             trace(false);
@@ -1793,6 +1807,25 @@ function App({ review }: { review: Review }) {
         <button title="Toggle sidebar" onClick={() => toggle(!side)}>
           <PanelLeft />
         </button>
+        <div className="graphChoice">
+          {["Files", "Behavior"].map((name, k) => (
+            <button
+              key={name}
+              aria-pressed={!questions && !tracing && behavior === !!k}
+              onClick={() => {
+                if (!questions && !tracing && behavior === !!k) return;
+                remember();
+                setBehavior(!!k);
+                showQuestions(false);
+                trace(false);
+                expand(false);
+                setHover(null);
+              }}
+            >
+              {name}
+            </button>
+          ))}
+        </div>
         <b>{review.title}</b>
         <small>
           <em>
@@ -1905,11 +1938,13 @@ function App({ review }: { review: Review }) {
                   route +
                   (tracing
                     ? "flow"
-                    : overview
-                      ? "all"
-                      : current
-                        ? "cluster"
-                        : "local")
+                    : behavior
+                      ? "behavior"
+                      : overview
+                        ? "all"
+                        : current
+                          ? "cluster"
+                          : "local")
                 }
               >
                 {tracing ? (
@@ -1944,6 +1979,26 @@ function App({ review }: { review: Review }) {
                       pick(i);
                       jump(sourceLine || -offset);
                       mode(sourceLine > 0);
+                      repeatJump((n) => n + 1);
+                    }}
+                  />
+                ) : behavior ? (
+                  <BehaviorGraph
+                    {...{ symbolScope, setSymbolScope }}
+                    files={files}
+                    links={allLinks}
+                    before={priorLinks}
+                    hidden={hideTests ? tests : noFiles}
+                    select={sel}
+                    line={line}
+                    hover={hover}
+                    setHover={setHover}
+                    leave={() => {
+                      remember();
+                      setBehavior(false);
+                    }}
+                    open={(i, l) => {
+                      open(i, l);
                       repeatJump((n) => n + 1);
                     }}
                   />

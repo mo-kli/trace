@@ -268,6 +268,12 @@ export function recover(input: Input) {
           : members.some((m) => m.delta !== "Stable")
             ? "Modified"
             : "Stable";
+      const addedLibraries = Array.from(b?.libraries.keys() ?? []).filter(
+        (lib) => !a?.libraries.has(lib),
+      );
+      const removedLibraries = Array.from(a?.libraries.keys() ?? []).filter(
+        (lib) => !b?.libraries.has(lib),
+      );
       const degree = outgoing.get(id)?.size ?? 0;
       const callers = users.get(id)?.size ?? 0;
       const decisions = u.members.reduce(
@@ -284,6 +290,7 @@ export function recover(input: Input) {
         degree === 0 &&
         !decisions &&
         !u.libraries.size &&
+        !removedLibraries.length &&
         !u.unknown &&
         size <= 8 &&
         !transfers.has(id);
@@ -293,7 +300,7 @@ export function recover(input: Input) {
           ? "Orchestrator"
           : decisions
             ? "Decision"
-            : u.libraries.size
+            : u.libraries.size || removedLibraries.length
               ? "Library call"
               : helper
                 ? "Shared helper"
@@ -304,13 +311,16 @@ export function recover(input: Input) {
         ? 0.14
         : degree >= 2 || decisions || transfers.has(id)
           ? 1
-          : u.libraries.size
+          : u.libraries.size || removedLibraries.length
             ? 0.92
             : u.kind === "Class" && u.members.length === 1
               ? 0.32
               : 0.64;
       return {
         ...u,
+        addedLibraries,
+        removedLibraries,
+        libraries: b?.libraries ?? new Map<string, number>(),
         role,
         delta,
         members,

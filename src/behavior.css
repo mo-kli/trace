@@ -1,0 +1,108 @@
+.behaviorCard {
+  height: 134px;
+  width: 226px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 11px 13px;
+  background: #1a293c;
+  border: 1px solid #415976;
+  border-top: 4px solid;
+  border-radius: 10px;
+  color: #ebf4ff;
+  box-shadow: 0 6px 12px #0003;
+  text-align: left;
+}
+.behaviorCard small,
+.behaviorCard span,
+.behaviorCard button {
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: #adc2dc;
+}
+.behaviorCard small b {
+  float: right;
+}
+.behaviorCard strong {
+  font-size: 17px;
+  line-height: 1.13;
+  overflow-wrap: anywhere;
+  max-height: 39px;
+  overflow: hidden;
+}
+.behaviorCard.aggregate {
+  background: #20334c;
+  box-shadow:
+    0 5px #354a63,
+    0 10px #273949;
+}
+.behaviorCard.aggregate strong {
+  font-size: 20px;
+  max-height: 46px;
+}
+.roleMeter {
+  display: flex;
+  height: 5px;
+  border-radius: 4px;
+  overflow: hidden;
+  gap: 2px;
+}
+.behaviorMembers {
+  overflow: auto;
+  max-height: 62px;
+  scrollbar-width: thin;
+}
+.behaviorMembers button {
+  display: block;
+  width: 100%;
+  padding: 3px;
+  text-align: left;
+  font: 12px monospace;
+}
+.behaviorMembers button:hover {
+  background: #36516b;
+}
+.behaviorKey {
+  font-size: 11px;
+  max-width: 90%;
+  pointer-events: none;
+}
+.graphChoice {
+  display: flex;
+  gap: 2px;
+  background: #0f1723;
+  padding: 3px;
+  border: var(--border);
+  border-radius: 8px;
+}
+.behaviorCard.distant strong {
+  font-size: 23px;
+  max-height: 53px;
+}
+.behaviorCard.distant small {
+  font-size: 16px;
+}
+.behaviorCard.distant span {
+  display: none;
+}
+.behaviorCard.distant small:last-child {
+  font-size: 14px;
+}
+.behaviorCard.aggregate.tiny small {
+  font-size: 26px;
+  font-weight: 600;
+  color: #c5d9ef;
+}
+.behaviorCard.aggregate.tiny strong {
+  font-size: 25px;
+  line-height: 1.04;
+  max-height: 53px;
+}
+.behaviorCard.aggregate.tiny .roleMeter {
+  height: 9px;
+}
+.behaviorCard.distant small b {
+  font-size: 14px;
+}

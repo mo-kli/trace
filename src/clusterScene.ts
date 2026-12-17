@@ -1,9 +1,11 @@
+import dagre from "dagre";
 import { clusterLayout, connections, projection, type Branch } from "./graph";
 import { summarize } from "./visual";
 import type { FileInfo, index } from "./model";
 
 export type Input = {
   compact?: boolean;
+  behavior?: boolean;
   members: number[];
   files: FileInfo[];
   links: ReturnType<typeof index>;
@@ -47,12 +49,66 @@ function compactLayout(members: number[], links: Input["links"]) {
     height: cellH * split,
   };
 }
-export function buildScene({ members, files, links, compact }: Input) {
-  const { width, height, points, blocks, cellW, cellH } =
-    compact && members.length <= 8
-      ? compactLayout(members, links)
-      : clusterLayout(members, links, files);
+// Keep small call graphs legible by routing long edges around intermediate nodes.
+function directed(members: number[], routes: ReturnType<typeof connections>) {
+  const graph = new dagre.graphlib.Graph().setGraph({
+    rankdir: "TB",
+    ranksep: 67,
+    nodesep: 38,
+    marginx: 15,
+    marginy: 20,
+  });
+  for (const i of members)
+    graph.setNode(String(i), { width: 226, height: 134 });
+  for (const r of routes)
+    graph.setEdge(String(r.from), String(r.to), {
+      width: 126,
+      height: 22,
+      labelpos: "c",
+    });
+  dagre.layout(graph);
+  const points = new Map<number, { x: number; y: number }>();
+  const blocks = members.map((hub) => {
+    const { x, y } = graph.node(String(hub));
+    points.set(hub, { x, y });
+    return {
+      hub,
+      files: [hub],
+      children: [],
+      x,
+      y,
+      width: 226,
+      height: 134,
+      degree: 0,
+    };
+  });
+  return {
+    blocks,
+    points,
+    graph,
+    width: graph.graph().width!,
+    height: graph.graph().height!,
+    cellW: 280,
+    cellH: 180,
+  };
+}
+export function buildScene({
+  members,
+  files,
+  links,
+  compact,
+  behavior,
+}: Input) {
   const routes = connections(new Set(members), links);
+  const small =
+    behavior && members.length <= 12 && routes.length > 0 && routes.length <= 18
+      ? directed(members, routes)
+      : null;
+  const { width, height, points, blocks, cellW, cellH } =
+    small ??
+    (compact && members.length <= 8
+      ? compactLayout(members, links)
+      : clusterLayout(members, links, files));
   const cuts = new Set([0]);
   const stats = new Map<Branch, ReturnType<typeof summarize>>();
   function visit(b: Branch) {
@@ -92,6 +148,7 @@ export function buildScene({ members, files, links, compact }: Input) {
       level,
       nodes: nodes.map((n) => ids.get(n)!),
       edges: edges.map(({ a, b, count, label }) => ({
+        route: small?.graph.edge(String(a.hub), String(b.hub)),
         a: ids.get(a)!,
         b: ids.get(b)!,
         count,

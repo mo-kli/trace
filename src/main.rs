@@ -17,6 +17,40 @@ mod signals;
 fn topic_pattern() -> Regex {
     Regex::new(r#"create_(publisher|subscription)\s*(?:<\s*([\w:.]+)\s*>\s*\(|\(\s*([\w:.]+)\s*,)\s*["']([^"']+)["']"#).unwrap()
 }
+// Limit local data flow to adjacent statements. A write, branch, or nested
+// expression between producer and consumer breaks the inference.
+fn next_consumer<'a>(call: Node, source: &'a str) -> Option<&'a str> {
+    let assignment = call.parent()?;
+    let var = match assignment.kind() {
+        "assignment" | "assignment_expression" => assignment.child_by_field_name("left")?,
+        "init_declarator" => assignment.child_by_field_name("declarator")?,
+        _ => return None,
+    };
+    if var.kind() != "identifier" {
+        return None;
+    }
+    let statement = assignment.parent()?;
+    if !matches!(statement.kind(), "expression_statement" | "declaration") {
+        return None;
+    }
+    let next = statement.next_named_sibling()?;
+    if !matches!(next.kind(), "return_statement" | "expression_statement") {
+        return None;
+    }
+    let consumer = next.named_child(0)?;
+    if !matches!(consumer.kind(), "call" | "call_expression") {
+        return None;
+    }
+    let args = consumer.child_by_field_name("arguments")?;
+    let mut cursor = args.walk();
+    if !args
+        .named_children(&mut cursor)
+        .any(|a| a.kind() == "identifier" && source[a.byte_range()] == source[var.byte_range()])
+    {
+        return None;
+    }
+    Some(&source[consumer.child_by_field_name("function")?.byte_range()])
+}
 fn walk(
     n: Node,
     s: &str,
@@ -188,6 +222,7 @@ fn walk(
                         .filter(|a| matches!(a.kind(), "call" | "call_expression"))
                         .and_then(|a| a.child_by_field_name("function"))
                         .map(|a| &s[a.byte_range()])
+                        .or_else(|| next_consumer(n, s))
                         .filter(|t| t.len() < 256);
                     if target != key || outer.is_some() {
                         call.as_array_mut()
@@ -467,6 +502,22 @@ mod tests {
                 json!(["planner", "Planner"])
             );
         }
+    }
+    #[test]
+    fn adjacent_results() {
+        for (file, code) in [
+            ("a.py", "def run():\n    x = plan()\n    save(x)"),
+            ("a.cpp", "void run(){auto x = plan();save(x);}"),
+        ] {
+            let v = analyze(file, code, &topic_pattern());
+            assert_eq!(v["calls"][0][4], "save");
+        }
+        let v = analyze(
+            "a.cpp",
+            "void run(){auto x=plan();x=other();save(x);}",
+            &topic_pattern(),
+        );
+        assert!(v["calls"][0].get(4).is_none());
     }
     #[test]
     fn nested_calls() {
