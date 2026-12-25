@@ -1,12 +1,25 @@
-# Trace
+<h1 align="center">
+  <img src="docs/trace.svg" width="80" height="80" alt=""><br>
+  Trace
+</h1>
 
-Trace is a local, browser-based Git review tool. Explore a large pull request as a dependency graph, zoom into a function, and follow its callers into files the patch left untouched.
+<p align="center">
+  <strong>Visual code review for large pull requests</strong><br>
+  Zoom from a dependency graph to a single changed line in your browser.
+</p>
 
-Trace indexes Python, C++ and ROS 2 message definitions. You can review other files through Git diffs and source. No hosted service, coding agent or ROS installation is required.
+<p align="center">
+  <a href="#quick-start">Quick&nbsp;start</a> ·
+  <a href="#try-the-demo">Demo</a> ·
+  <a href="docs/review.md">Guide</a> ·
+  <a href="docs/stacks.md">Stacks&nbsp;&amp;&nbsp;MCP</a>
+</p>
 
-![Trace showing a ROS message change alongside the dependency graph and Git diff](docs/review.png)
+[![Trace showing a ROS message change alongside the dependency graph and Git diff](docs/review.png)](docs/review.png)
 
-[Quick start](#quick-start) · [Review a pull request](#review-a-github-pull-request) · [Review guide](docs/review.md) · [Stacked PRs and MCP](docs/stacks.md)
+Trace runs locally and reads committed Git revisions, including pinned submodules. It indexes **Python**, **C++** and **ROS 2 messages** so you can follow a changed interface into callers the patch left untouched. Other files are available in the diff and source views.
+
+No hosted service, coding agent or ROS installation is required.
 
 ## Quick start
 
